@@ -1,0 +1,237 @@
+name: Android APK - sync, build and release
+
+# Builds the Storyteller mobile app (applications/mobile, Expo + React Native)
+# into a signed APK and publishes it as a GitHub release with a fixed asset
+# name, so https://github.com/<repo>/releases/latest/download/storyteller.apk
+# always serves the newest build (used by the README badge and Obtainium).
+#
+# - schedule: merge upstream (GitLab) main into main; release only when the
+#   mobile app version (applications/mobile/package.json) has no release yet.
+# - workflow_dispatch: same, with "force" to release even if already released
+#   and "sync" to skip merging upstream.
+
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        type: boolean
+        description: Release even if this app version was already released
+        default: false
+      sync:
+        type: boolean
+        description: Merge upstream main first
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: https://gitlab.com/storyteller-platform/storyteller.git
+  APK_NAME: storyteller.apk
+  # Appended to dev.smoores.Storyteller. Empty = same id as upstream (cannot be
+  # installed over a Play Store / upstream install, which uses another key).
+  APP_ID_SUFFIX: ''
+  KEY_ALIAS: storyteller
+  SIGNER_SHA256: 757d5a065d52ac90105eba325e1a56844321f6377894aad96d548a473ae112dd
+  ABIS: arm64-v8a,armeabi-v7a
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.merge.outputs.sha }}
+      release: ${{ steps.decide.outputs.release }}
+      base: ${{ steps.decide.outputs.base }}
+    steps:
+      - name: Check secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KEYSTORE_BASE64" ] || missing="$missing KEYSTORE_BASE64"
+          [ -n "$KEYSTORE_PASSWORD" ] || missing="$missing KEYSTORE_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error title=Missing secrets::Add these repository secrets:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge upstream main
+        id: merge
+        run: |
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.sync }}" = "true" ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git remote add upstream "$UPSTREAM_REPO"
+            git fetch --no-tags upstream main
+            if ! git merge --no-edit -m "Merge upstream/main" upstream/main; then
+              git merge --abort || true
+              echo "::error title=Merge conflict::upstream/main conflicts with main. Merge it locally, resolve, and push."
+              exit 1
+            fi
+            git push origin HEAD:main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether to release
+        id: decide
+        run: |
+          base=$(node -p "require('./applications/mobile/package.json').version")
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          last=$(git tag --list "${base}-fork.*" --sort=-v:refname | head -1)
+          if [ "${{ inputs.force }}" = "true" ]; then
+            reason="forced"
+          elif [ -z "$last" ]; then
+            reason="mobile $base not released yet"
+          else
+            echo "Mobile $base already released as $last; not releasing."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Releasing: $reason"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: needs.sync.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      BASE: ${{ needs.sync.outputs.base }}
+    defaults:
+      run:
+        working-directory: applications/mobile
+    steps:
+      - name: Free disk space
+        working-directory: /
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Compute version
+        id: version
+        run: |
+          n=$(( $(git tag --list "${BASE}-fork.*" | wc -l) + 1 ))
+          IFS=. read -r major minor patch <<< "${BASE%%-*}"
+          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ] || [ "$n" -gt 99 ]; then
+            echo "::error::Version $BASE / release $n does not fit the versionCode scheme."
+            exit 1
+          fi
+          name="${BASE}-fork.${n}"
+          code=$(( ((major * 100 + minor) * 100 + patch) * 100 + n ))
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Version $name ($code)"
+
+      - name: Install mobile dependencies
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: 'false'
+        run: |
+          # Same as upstream's EAS build: drop the type-only @storyteller/web
+          # dependency so only the mobile app's packages get installed.
+          node scripts/pre-install.mjs
+          npm i -g corepack
+          corepack enable
+          yarn workspaces focus @storyteller/mobile
+
+      - name: Generate the native Android project
+        env:
+          APP_VARIANT: production
+        run: yarn expo prebuild -p android --no-install
+
+      - name: Apply version, app id and gradle settings
+        run: |
+          gradle_file=android/app/build.gradle
+          sed -i -E "s/^(\s*)versionCode .*/\1versionCode ${{ steps.version.outputs.code }}/" "$gradle_file"
+          sed -i -E "s/^(\s*)versionName .*/\1versionName \"${{ steps.version.outputs.name }}\"/" "$gradle_file"
+          grep -q "versionCode ${{ steps.version.outputs.code }}" "$gradle_file"
+          grep -q "versionName \"${{ steps.version.outputs.name }}\"" "$gradle_file"
+          if [ -n "$APP_ID_SUFFIX" ]; then
+            sed -i -E "s/^(\s*applicationId ['\"]dev\.smoores\.Storyteller)(['\"])/\1${APP_ID_SUFFIX}\2/" "$gradle_file"
+            grep -q "applicationId ['\"]dev.smoores.Storyteller${APP_ID_SUFFIX}['\"]" "$gradle_file"
+          fi
+          sed -i -E 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g/' android/gradle.properties
+          grep -E '^(org\.gradle\.jvmargs|reactNativeArchitectures|newArchEnabled)=' android/gradle.properties
+          grep -nE 'applicationId|versionCode|versionName' "$gradle_file"
+
+      - name: Set up signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+
+      - name: Build release APK
+        working-directory: applications/mobile/android
+        env:
+          APP_VARIANT: production
+          NODE_ENV: production
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: >-
+          ./gradlew :app:assembleRelease --no-daemon
+          -PreactNativeArchitectures="$ABIS"
+          -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12"
+          -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD"
+          -Pandroid.injected.signing.key.alias="$KEY_ALIAS"
+          -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+
+      - name: Verify signature
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          ls -l "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -1)
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          if ! grep -qi "certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/certs.txt"; then
+            echo "::error title=Wrong signing key::The APK is not signed with the expected key ($SIGNER_SHA256)."
+            exit 1
+          fi
+          if grep -q "Signer #2" "$RUNNER_TEMP/certs.txt"; then
+            echo "::error title=Extra signer::The APK has more than one signer."
+            exit 1
+          fi
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          mv android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_NAME"
+          cd "$RUNNER_TEMP"
+          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+          {
+            echo "Storyteller Android app built from upstream mobile $BASE."
+            echo
+            echo "- Upstream: $UPSTREAM_REPO"
+            echo "- Fork commit: ${{ needs.sync.outputs.sha }}"
+            echo "- App ID: dev.smoores.Storyteller$APP_ID_SUFFIX, versionCode $CODE"
+            echo "- ABIs: $ABIS"
+            echo "- Signing certificate SHA-256: $SIGNER_SHA256"
+          } > notes.md
+          gh release create "$NAME" "$APK_NAME" "$APK_NAME.sha256" \
+            --repo "${{ github.repository }}" \
+            --target "${{ needs.sync.outputs.sha }}" \
+            --title "Storyteller $NAME" --notes-file notes.md --latest
