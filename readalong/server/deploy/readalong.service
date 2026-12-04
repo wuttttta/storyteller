@@ -1,0 +1,35 @@
+[Unit]
+Description=readalong: EPUB + audiobook -> read-along EPUB (stalign)
+After=network.target
+
+[Service]
+User=readalong
+Group=readalong
+WorkingDirectory=/opt/readalong/server
+ExecStart=/usr/bin/node /opt/readalong/server/server.mjs
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=5
+
+# Shares a small VPS with other services: the aligner gets leftovers only.
+# If it needs more memory than this, the kernel kills the aligner, the job is
+# marked failed, and the server keeps running (OOMPolicy=continue).
+MemoryMax=1100M
+MemorySwapMax=0
+OOMPolicy=continue
+OOMScoreAdjust=1000
+CPUWeight=10
+IOWeight=10
+Nice=19
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/readalong
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

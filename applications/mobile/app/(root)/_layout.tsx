@@ -96,6 +96,15 @@ export default function ModalLayout() {
         }}
       />
       <Stack.Screen
+        name="readalong"
+        options={{
+          headerShown: true,
+          headerShadowVisible: false,
+          title: "Create read-along",
+          ...javaScriptBackButton(),
+        }}
+      />
+      <Stack.Screen
         name="listen/[uuid]"
         options={{
           presentation: modalPresentation,

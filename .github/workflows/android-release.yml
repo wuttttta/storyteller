@@ -159,6 +159,16 @@ jobs:
           corepack enable
           yarn workspaces focus @storyteller/mobile
 
+      - name: Type-check the read-along screen
+        run: |
+          yarn tsc --version
+          yarn tsc -p tsconfig.readalong.json --pretty false > "$RUNNER_TEMP/tsc.txt" 2>&1 || true
+          if grep -E '^(readalong/|app/\(root\)/readalong\.tsx)' "$RUNNER_TEMP/tsc.txt"; then
+            echo "::error title=Type errors::The read-along screen has type errors (listed above)."
+            exit 1
+          fi
+          echo "No type errors in the read-along files ($(wc -l < "$RUNNER_TEMP/tsc.txt") lines from elsewhere ignored)."
+
       - name: Generate the native Android project
         env:
           APP_VARIANT: production
