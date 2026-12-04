@@ -167,7 +167,9 @@ jobs:
             echo "::error title=Type errors::The read-along screen has type errors (listed above)."
             exit 1
           fi
-          echo "No type errors in the read-along files ($(wc -l < "$RUNNER_TEMP/tsc.txt") lines from elsewhere ignored)."
+          files=$(yarn tsc -p tsconfig.readalong.json --listFilesOnly 2>/dev/null | grep -c 'readalong' || true)
+          echo "::notice title=Type-check::$(yarn tsc --version): no errors in $files read-along files; $(wc -l < "$RUNNER_TEMP/tsc.txt") lines from elsewhere ignored"
+          [ "$files" -ge 2 ] || { echo "::error title=Type-check::tsc did not see the read-along files"; exit 1; }
 
       - name: Generate the native Android project
         env:
