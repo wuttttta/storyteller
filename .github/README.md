@@ -5,8 +5,12 @@ a signed APK for every upstream mobile release. Install it directly or let
 [Obtainium](https://github.com/ImranR98/Obtainium) keep it updated. Details:
 [FORK.md](../FORK.md).
 
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/wuttttta/storyteller"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
+
 [![Download the latest APK](https://img.shields.io/badge/Download-latest%20APK-7c4dff?style=for-the-badge&logo=android&logoColor=white)](https://github.com/wuttttta/storyteller/releases/latest/download/storyteller.apk)
-[![Add to Obtainium](https://img.shields.io/badge/Add%20to-Obtainium-1b6ac9?style=for-the-badge&logo=android&logoColor=white)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/wuttttta/storyteller)
+
+On your phone, the Obtainium button opens Obtainium with this repo pre-filled;
+otherwise add `https://github.com/wuttttta/storyteller` as a GitHub source.
 
 ---
 
