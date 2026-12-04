@@ -247,3 +247,14 @@ jobs:
             --repo "${{ github.repository }}" \
             --target "${{ needs.sync.outputs.sha }}" \
             --title "Storyteller $NAME" --notes-file notes.md --latest
+
+      # Obtainium Push: tells the user's Obtainium about the new release right
+      # away instead of waiting for its next poll. No-op while the secret is
+      # unset; a push failure never fails the release.
+      - name: Tell Obtainium about the release
+        continue-on-error: true
+        env:
+          OBTAINIUM_PUSH_URL: ${{ secrets.OBTAINIUM_PUSH_URL }}
+        run: |
+          [ -n "$OBTAINIUM_PUSH_URL" ] || { echo "OBTAINIUM_PUSH_URL is not set; skipping."; exit 0; }
+          curl -fsS -d "https://github.com/${{ github.repository }}" "$OBTAINIUM_PUSH_URL"

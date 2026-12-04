@@ -9,6 +9,8 @@ GitHub Actions workflow that builds the Android app into a signed APK. The app's
   merges upstream `main` into `main`; when `applications/mobile/package.json` has a version with no
   release yet, it builds and publishes `<version>-fork.<n>` (versionCode `(major·10000 + minor·100 + patch)·100 + n`, e.g. 2.12.0 → 2120001). Run it by hand
   with `force` to rebuild the same version.
+- Obtainium Push: after each release the workflow POSTs the repo URL to the `OBTAINIUM_PUSH_URL`
+  secret (if set), so Obtainium Push updates right away.
 - Signing key: PKCS12, alias `storyteller`, certificate SHA-256
   `757d5a065d52ac90105eba325e1a56844321f6377894aad96d548a473ae112dd`; repository secrets
   `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. The workflow refuses to release an APK signed by
