@@ -6,7 +6,7 @@
 import * as FileSystem from "expo-file-system/legacy"
 import * as SecureStore from "expo-secure-store"
 
-export const DEFAULT_SERVER_URL = "https://readalong.varie.lol"
+export const DEFAULT_SERVER_URL = "https://read.varie.lol"
 
 export const LANGUAGES: { code: string; name: string }[] = [
   { code: "en", name: "English" },
