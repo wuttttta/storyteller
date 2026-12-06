@@ -1,6 +1,6 @@
 import { skipToken } from "@reduxjs/toolkit/query"
 import { Link } from "expo-router"
-import { Headphones } from "lucide-react-native"
+import { BookOpen, Headphones } from "lucide-react-native"
 import { View } from "react-native"
 
 import { type Bookmark } from "@/database/bookmarks"
@@ -16,7 +16,6 @@ import { BookmarkItem } from "./toolbarItems/BookmarkItem"
 import { LayoutItem } from "./toolbarItems/LayoutItem"
 import { NavigationItem } from "./toolbarItems/NavigationItem"
 import { SearchItem } from "./toolbarItems/SearchItem"
-import { SettingsItem } from "./toolbarItems/SettingsItem"
 import { SleepTimerItem } from "./toolbarItems/SleepTimerItem"
 import { SpeedItem } from "./toolbarItems/SpeedItem"
 import { Button } from "./ui/button"
@@ -47,7 +46,6 @@ export function Toolbar({ mode, activeBookmarks, vertical = false }: Props) {
         className={cn("items-center gap-1", vertical ? "flex-col" : "flex-row")}
       >
         {mode === "text" && <LayoutItem />}
-        {mode === "text" && <SettingsItem />}
         {mode === "audio" && <SleepTimerItem />}
         {mode === "text" &&
           (vertical ? (
@@ -61,9 +59,27 @@ export function Toolbar({ mode, activeBookmarks, vertical = false }: Props) {
         <SpeedItem />
         <NavigationItem mode={mode} />
         <BookmarkItem activeBookmarks={activeBookmarks} />
-        {/* Fork: in-book search; on the listening screen it takes the place
-            of the switch-to-reading button. */}
+        {/* Fork: in-book search. The reading-settings (Aa) button is gone
+            from here: the same settings are in the app's Settings. */}
         {format !== "audiobook" && <SearchItem />}
+        {format === "readaloud" && mode === "audio" && (
+          <Link
+            asChild
+            replace
+            href={{
+              pathname: "/read/[uuid]",
+              params: { uuid: book.uuid, format },
+            }}
+          >
+            <Button
+              accessibilityLabel={`Switch to reading ${book.title}`}
+              variant="ghost"
+              size="icon"
+            >
+              <Icon as={BookOpen} size={24} />
+            </Button>
+          </Link>
+        )}
         {format === "readaloud" &&
           mode === "text" && (
             <Link

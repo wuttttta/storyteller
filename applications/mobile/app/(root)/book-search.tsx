@@ -4,9 +4,13 @@
  * path as a table-of-contents entry, so "return to previous position" works).
  */
 import { useLocalSearchParams, useRouter } from "expo-router"
+import { X } from "lucide-react-native"
 import { useRef, useState } from "react"
 import { ActivityIndicator, FlatList, Pressable, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { Button } from "@/components/ui/button"
+import { Icon } from "@/components/ui/icon"
 import { Input } from "@/components/ui/input"
 import { Text } from "@/components/ui/text"
 import ReadiumModule from "@/modules/readium/src/ReadiumModule"
@@ -36,6 +40,7 @@ export default function BookSearchPage() {
   const [query, setQuery] = useState("")
   const [state, setState] = useState<State>({ kind: "idle" })
   const searchId = useRef(0)
+  const insets = useSafeAreaInsets()
 
   async function runSearch() {
     const q = query.trim()
@@ -68,20 +73,33 @@ export default function BookSearchPage() {
   }
 
   return (
-    <View className="flex-1 pt-2">
-      <Input
-        className="mx-safe-or-4 mb-2 w-auto"
-        accessibilityLabel="Search in this book"
-        autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
-        maxFontSizeMultiplier={2}
-        placeholder="Search in this book"
-        returnKeyType="search"
-        value={query}
-        onChangeText={setQuery}
-        onSubmitEditing={() => void runSearch()}
-      />
+    <View
+      className="bg-background flex-1"
+      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom }}
+    >
+      <View className="mx-safe-or-4 mb-2 flex-row items-center gap-2">
+        <Input
+          className="flex-1"
+          accessibilityLabel="Search in this book"
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxFontSizeMultiplier={2}
+          placeholder="Search in this book"
+          returnKeyType="search"
+          value={query}
+          onChangeText={setQuery}
+          onSubmitEditing={() => void runSearch()}
+        />
+        <Button
+          accessibilityLabel="Close search"
+          variant="ghost"
+          size="icon"
+          onPress={() => router.back()}
+        >
+          <Icon as={X} size={24} />
+        </Button>
+      </View>
 
       {state.kind === "searching" && (
         <View className="items-center p-6">
