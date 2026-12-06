@@ -11,6 +11,10 @@ GitHub Actions workflow that builds the Android app into a signed APK. The app's
   with `force` to rebuild the same version.
 - Obtainium Push: after each release the workflow POSTs the repo URL to the `OBTAINIUM_PUSH_URL`
   secret (if set), so Obtainium Push updates right away.
+- Don't push changes to `.github/workflows/` while a release run is in progress. The run tags
+  its own (older) commit at the end, and GitHub refuses (`HTTP 403: Resource not accessible by
+  integration`) to let `GITHUB_TOKEN` create a tag whose workflow files differ from `main`. This
+  happened once, to 2.12.0-fork.4.
 - Signing key: PKCS12, alias `storyteller`, certificate SHA-256
   `757d5a065d52ac90105eba325e1a56844321f6377894aad96d548a473ae112dd`; repository secrets
   `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`. The workflow refuses to release an APK signed by
