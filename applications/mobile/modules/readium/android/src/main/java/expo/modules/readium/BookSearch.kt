@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalReadiumApi::class, InternalReadiumApi::class)
+
 package expo.modules.readium
 
 import org.jsoup.Jsoup
@@ -34,7 +36,6 @@ object BookSearch {
     private data class Sentence(val range: IntRange, val fragmentId: String)
     private data class ResourceText(val length: Int, val sentences: List<Sentence>)
 
-    @OptIn(ExperimentalReadiumApi::class, InternalReadiumApi::class)
     suspend fun search(bookUuid: String, query: String, limit: Int): List<Map<String, Any?>> {
         val publication = BookService.getPublication(bookUuid)
             ?: throw Exception("Publication for book $bookUuid is unopened.")
