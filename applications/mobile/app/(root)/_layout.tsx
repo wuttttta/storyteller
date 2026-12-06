@@ -105,6 +105,13 @@ export default function ModalLayout() {
         }}
       />
       <Stack.Screen
+        name="book-search"
+        options={{
+          presentation: modalPresentation,
+          sheetShouldOverflowTopInset: true,
+        }}
+      />
+      <Stack.Screen
         name="listen/[uuid]"
         options={{
           presentation: modalPresentation,

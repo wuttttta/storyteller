@@ -168,17 +168,17 @@ jobs:
           corepack enable
           yarn workspaces focus @storyteller/mobile
 
-      - name: Type-check the read-along screen
+      - name: Type-check the fork's app files
         run: |
           yarn tsc --version
           yarn tsc -p tsconfig.readalong.json --pretty false > "$RUNNER_TEMP/tsc.txt" 2>&1 || true
-          if grep -E '^(readalong/|app/\(root\)/readalong\.tsx|store/listeners/playbackCheckpointListener\.ts)' "$RUNNER_TEMP/tsc.txt"; then
+          if grep -E '^(readalong/|app/\(root\)/(readalong|book-search)\.tsx|store/listeners/playbackCheckpointListener\.ts|components/toolbarItems/SearchItem\.tsx)' "$RUNNER_TEMP/tsc.txt"; then
             echo "::error title=Type errors::The read-along screen has type errors (listed above)."
             exit 1
           fi
-          files=$(yarn tsc -p tsconfig.readalong.json --listFilesOnly 2>/dev/null | grep -cE 'readalong|playbackCheckpoint' || true)
+          files=$(yarn tsc -p tsconfig.readalong.json --listFilesOnly 2>/dev/null | grep -cE 'readalong|playbackCheckpoint|book-search|SearchItem' || true)
           echo "::notice title=Type-check::$(yarn tsc --version): no errors in $files read-along files; $(wc -l < "$RUNNER_TEMP/tsc.txt") lines from elsewhere ignored"
-          [ "$files" -ge 3 ] || { echo "::error title=Type-check::tsc did not see the read-along files"; exit 1; }
+          [ "$files" -ge 5 ] || { echo "::error title=Type-check::tsc did not see the read-along files"; exit 1; }
 
       - name: Generate the native Android project
         env:

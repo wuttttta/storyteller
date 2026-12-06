@@ -1,5 +1,5 @@
 {
-  // Fork-only: type-checks the fork's own app files (read-along screen, playback checkpoints) in CI. The full project check
+  // Fork-only: type-checks the fork's own app files (read-along screen, playback checkpoints, in-book search) in CI. The full project check
   // needs @storyteller/web, which the APK build does not install, so CI runs
   // this and only fails on errors inside the read-along files.
   "extends": "./tsconfig.json",
@@ -8,6 +8,8 @@
     "readalong/**/*.ts",
     "app/(root)/readalong.tsx",
     "store/listeners/playbackCheckpointListener.ts",
+    "app/(root)/book-search.tsx",
+    "components/toolbarItems/SearchItem.tsx",
     "uniwind-types.d.ts",
     "globals.d.ts"
   ]

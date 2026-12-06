@@ -1,6 +1,6 @@
 import { skipToken } from "@reduxjs/toolkit/query"
 import { Link } from "expo-router"
-import { BookOpen, Headphones } from "lucide-react-native"
+import { Headphones } from "lucide-react-native"
 import { View } from "react-native"
 
 import { type Bookmark } from "@/database/bookmarks"
@@ -15,6 +15,7 @@ import {
 import { BookmarkItem } from "./toolbarItems/BookmarkItem"
 import { LayoutItem } from "./toolbarItems/LayoutItem"
 import { NavigationItem } from "./toolbarItems/NavigationItem"
+import { SearchItem } from "./toolbarItems/SearchItem"
 import { SettingsItem } from "./toolbarItems/SettingsItem"
 import { SleepTimerItem } from "./toolbarItems/SleepTimerItem"
 import { SpeedItem } from "./toolbarItems/SpeedItem"
@@ -60,25 +61,11 @@ export function Toolbar({ mode, activeBookmarks, vertical = false }: Props) {
         <SpeedItem />
         <NavigationItem mode={mode} />
         <BookmarkItem activeBookmarks={activeBookmarks} />
+        {/* Fork: in-book search; on the listening screen it takes the place
+            of the switch-to-reading button. */}
+        {format !== "audiobook" && <SearchItem />}
         {format === "readaloud" &&
-          (mode === "audio" ? (
-            <Link
-              asChild
-              replace
-              href={{
-                pathname: "/read/[uuid]",
-                params: { uuid: book.uuid, format },
-              }}
-            >
-              <Button
-                accessibilityLabel={`Switch to reading ${book.title}`}
-                variant="ghost"
-                size="icon"
-              >
-                <Icon as={BookOpen} size={24} />
-              </Button>
-            </Link>
-          ) : (
+          mode === "text" && (
             <Link
               asChild
               replace
@@ -95,7 +82,7 @@ export function Toolbar({ mode, activeBookmarks, vertical = false }: Props) {
                 <Icon as={Headphones} size={24} />
               </Button>
             </Link>
-          ))}
+          )}
       </View>
     </>
   )

@@ -226,6 +226,11 @@ class ReadiumModule : Module(), Listener {
             )
         }
 
+        // Fork addition: full-text search, see BookSearch.kt.
+        AsyncFunction("searchBook") Coroutine { bookUuid: String, query: String, limit: Int ->
+            return@Coroutine BookSearch.search(bookUuid, query, limit)
+        }
+
         AsyncFunction("locateLink") { bookUuid: String, linkMap: Map<String, Any> ->
             val linkJson = JSONObject(linkMap)
             val link = Link.fromJSON(linkJson) ?: throw Exception("Failed to parse link from json")
