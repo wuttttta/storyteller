@@ -110,9 +110,11 @@ export function SpeedMenuContent({
         }
       : skipToken,
   )
-  const listeningSpeed = bookPreferences?.audio?.speed ?? 1
-  const readaloudSpeed =
-    bookPreferences?.audio?.readaloudSpeed ?? listeningSpeed
+  // Fork: one speed for listening and read-along. Upstream keeps a separate
+  // "Readaloud" speed (used while reading) that silently mirrors the listening
+  // one until it is touched, which made two sliders that sometimes moved
+  // together. Both preferences are now always written with the same value.
+  const speed = bookPreferences?.audio?.speed ?? 1
 
   const [updateBookPreference] = useUpdateBookPreferenceMutation()
 
@@ -120,12 +122,9 @@ export function SpeedMenuContent({
 
   return (
     <Stack className="items-center gap-5 p-5">
-      <Group className="w-full items-center justify-between">
-        <Text>Playback speed</Text>
-      </Group>
       <SpeedControl
-        label="Listening"
-        value={listeningSpeed}
+        label="Speed"
+        value={speed}
         onChange={(speed) => {
           updateBookPreference({
             bookUuid,
@@ -133,20 +132,7 @@ export function SpeedMenuContent({
             value: {
               ...bookPreferences?.audio,
               speed,
-            },
-          })
-        }}
-      />
-      <SpeedControl
-        label="Readaloud"
-        value={readaloudSpeed}
-        onChange={(readaloudSpeed) => {
-          updateBookPreference({
-            bookUuid,
-            name: "audio",
-            value: {
-              ...bookPreferences?.audio,
-              readaloudSpeed,
+              readaloudSpeed: speed,
             },
           })
         }}

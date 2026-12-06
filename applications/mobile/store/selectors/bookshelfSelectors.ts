@@ -80,11 +80,10 @@ export function getPlaybackRateFromAudioPreferences(
   audioPreferences: BookPreferences["audio"],
   context: "listening" | "reading",
 ) {
-  const listeningSpeed = audioPreferences?.speed ?? 1
-  if (context === "reading") {
-    return audioPreferences?.readaloudSpeed ?? listeningSpeed
-  }
-  return listeningSpeed
+  // Fork: a single speed everywhere (see SpeedMenuContent); a separate
+  // readaloud speed saved by an older version is ignored.
+  void context
+  return audioPreferences?.speed ?? 1
 }
 
 export const getFormattedPosition = createSelector(
