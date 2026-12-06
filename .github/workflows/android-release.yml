@@ -265,5 +265,10 @@ jobs:
         env:
           OBTAINIUM_PUSH_URL: ${{ secrets.OBTAINIUM_PUSH_URL }}
         run: |
-          [ -n "$OBTAINIUM_PUSH_URL" ] || { echo "OBTAINIUM_PUSH_URL is not set; skipping."; exit 0; }
-          curl -fsS -d "https://github.com/${{ github.repository }}" "$OBTAINIUM_PUSH_URL"
+          if [ -z "$OBTAINIUM_PUSH_URL" ]; then
+            echo "::notice title=Obtainium Push::skipped (OBTAINIUM_PUSH_URL is not set)"
+            exit 0
+          fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -d "https://github.com/${{ github.repository }}" "$OBTAINIUM_PUSH_URL" || true)
+          echo "::notice title=Obtainium Push::endpoint answered HTTP ${code:-none}"
+          case "$code" in 2??) ;; *) exit 1 ;; esac
