@@ -1176,6 +1176,11 @@ class EpubView(context: Context, appContext: AppContext) : ExpoView(context, app
 
                 storyteller.touchEndHandler = (event) => {
                     if (storyteller.touchMoved || !document.getSelection().isCollapsed || event.changedTouches.length !== 1) return;
+                    // Fork fix: leave taps on links alone so the native click reaches
+                    // the <a> and Readium follows it. Upstream cancelled the tap and
+                    // re-sent it to the sentence's parent, so links never worked in
+                    // read-along books and the tap toggled the reader UI instead.
+                    if (event.target instanceof Element && event.target.closest('a[href]')) return;
 
                     event.bubbles = true
                     event.clientX = event.changedTouches[0].clientX
@@ -1397,7 +1402,15 @@ class EpubView(context: Context, appContext: AppContext) : ExpoView(context, app
 
     @ExperimentalReadiumApi
     override fun onExternalLinkActivated(url: AbsoluteUrl) {
-        TODO("Not yet implemented")
+        // Fork fix: upstream left this as TODO(), which throws. Open web links
+        // in the browser instead.
+        val activity = appContext.currentActivity ?: return
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url.toString()))
+        try {
+            activity.startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            Log.w("StorytellerLinks", "No app can open $url", e)
+        }
     }
 
     override fun onPageLoaded() {
