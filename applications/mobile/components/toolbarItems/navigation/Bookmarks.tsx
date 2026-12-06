@@ -10,6 +10,7 @@ import { Stack } from "@/components/ui/Stack"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
+import { LastPositionItem } from "@/components/toolbarItems/navigation/LastPositionItem"
 import { getHrefChapterTitle, positionToPageCount } from "@/links"
 import { getAudiobookLocatorDetails } from "@/modules/readium"
 import { bookmarkPressed } from "@/store/actions"
@@ -120,12 +121,15 @@ export function Bookmarks({
 
   if (!bookmarks.length) {
     return (
-      <Stack className="flex-1 items-center justify-center px-8 py-12">
-        <Text className="text-muted-foreground text-center">
-          No bookmarks yet! Try adding some by pressing the bookmark icon in the
-          toolbar.
-        </Text>
-      </Stack>
+      <View className="flex-1 px-2 pt-2">
+        <LastPositionItem bookUuid={bookUuid} format={format} onClose={onClose} />
+        <Stack className="flex-1 items-center justify-center px-8 py-12">
+          <Text className="text-muted-foreground text-center">
+            No bookmarks yet! Try adding some by pressing the bookmark icon in
+            the toolbar.
+          </Text>
+        </Stack>
+      </View>
     )
   }
 
@@ -135,6 +139,8 @@ export function Bookmarks({
       contentContainerClassName="px-2 pt-2"
       contentContainerStyle={{ paddingBottom }}
     >
+      {/* Fork: furthest point listened to, always on top. */}
+      <LastPositionItem bookUuid={bookUuid} format={format} onClose={onClose} />
       {sortedBookmarks.map((bookmark, index) => (
         <Swipeable
           key={bookmark.uuid}

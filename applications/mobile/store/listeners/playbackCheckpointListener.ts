@@ -24,6 +24,7 @@ import {
 } from "@/store/selectors/bookshelfSelectors"
 
 import { startAppListening } from "./listenerMiddleware"
+import { audioSecondsOf, recordListening } from "./lastPosition"
 import { getLocatorFromTrackPosition } from "./syncListeners"
 
 const CHECKPOINT_INTERVAL_MS = 5_000
@@ -53,6 +54,21 @@ startAppListening({
         position,
       )
       if (!locator) return
+
+      // The furthest point listened to, pinned on top of the bookmarks.
+      try {
+        const audioSeconds = audioSecondsOf(
+          await Storyteller.getTracks(),
+          track,
+          position,
+        )
+        if (audioSeconds !== null) {
+          await recordListening(bookUuid, locator, audioSeconds)
+        }
+      } catch (e) {
+        logger.warn("Failed to update the last position")
+        logger.warn(e)
+      }
 
       await listenerApi
         .dispatch(
