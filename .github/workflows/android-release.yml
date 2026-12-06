@@ -211,13 +211,25 @@ jobs:
           APP_VARIANT: production
           NODE_ENV: production
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: >-
-          ./gradlew :app:assembleRelease --no-daemon
-          -PreactNativeArchitectures="$ABIS"
-          -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12"
-          -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD"
-          -Pandroid.injected.signing.key.alias="$KEY_ALIAS"
-          -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+        run: |
+          set -o pipefail
+          status=0
+          ./gradlew :app:assembleRelease --no-daemon \
+            -PreactNativeArchitectures="$ABIS" \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD" \
+            2>&1 | tee "$RUNNER_TEMP/gradle.txt" || status=$?
+          if [ "$status" -ne 0 ]; then
+            # Surface compiler errors as annotations: they can be read without
+            # downloading the log.
+            grep -E '^e: |error:|What went wrong' -A2 "$RUNNER_TEMP/gradle.txt" \
+              | grep -v -- '^--$' | head -40 \
+              | sed -E 's#file:///home/runner/work/[^ ]*/applications/#applications/#' \
+              | while IFS= read -r line; do echo "::error title=Gradle::${line:0:900}"; done
+            exit "$status"
+          fi
 
       - name: Verify signature
         run: |
