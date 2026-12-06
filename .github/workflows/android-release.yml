@@ -69,6 +69,10 @@ jobs:
 
       - name: Merge upstream main
         id: merge
+        env:
+          # Upstream's test fixtures are Git LFS objects stored on GitLab only;
+          # keep them as pointer files instead of trying to download them.
+          GIT_LFS_SKIP_SMUDGE: '1'
         run: |
           if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.sync }}" = "true" ]; then
             git config user.name 'github-actions[bot]'
@@ -76,8 +80,13 @@ jobs:
             git remote add upstream "$UPSTREAM_REPO"
             git fetch --no-tags upstream main
             if ! git merge --no-edit -m "Merge upstream/main" upstream/main; then
+              conflicts=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
               git merge --abort || true
-              echo "::error title=Merge conflict::upstream/main conflicts with main. Merge it locally, resolve, and push."
+              if [ -n "$conflicts" ]; then
+                echo "::error title=Merge conflict::upstream/main conflicts with main in: $conflicts. Merge it locally, resolve, and push."
+              else
+                echo "::error title=Merge failed::git merge upstream/main failed without conflicts; see the log above."
+              fi
               exit 1
             fi
             git push origin HEAD:main
