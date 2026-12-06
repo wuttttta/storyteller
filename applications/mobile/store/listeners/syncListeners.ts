@@ -187,7 +187,7 @@ startAppListening({
   },
 })
 
-async function getLocatorFromTrackPosition(
+export async function getLocatorFromTrackPosition(
   bookUuid: UUID,
   format: "ebook" | "readaloud" | "audiobook",
   track: StorytellerTrack,

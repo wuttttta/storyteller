@@ -11,6 +11,7 @@ import "./listeners/footnotesListener"
 import "./listeners/listBooksListener"
 import { listenerMiddleware } from "./listeners/listenerMiddleware"
 import "./listeners/logsListener"
+import { addPlaybackCheckpoints } from "./listeners/playbackCheckpointListener"
 import "./listeners/playerListeners"
 import "./listeners/positionSyncListener"
 import "./listeners/serverListeners"
@@ -44,4 +45,5 @@ export const store = configureStore({
 })
 
 addStorytellerEventListeners(store)
+addPlaybackCheckpoints(store)
 addSleepTimerEventListeners(store)
