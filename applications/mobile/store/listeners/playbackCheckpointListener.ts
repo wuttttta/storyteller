@@ -24,7 +24,11 @@ import {
 } from "@/store/selectors/bookshelfSelectors"
 
 import { startAppListening } from "./listenerMiddleware"
-import { audioSecondsOf, recordListening } from "./lastPosition"
+import {
+  audioSecondsOf,
+  recordListening,
+  setLastPositionStatus,
+} from "./lastPosition"
 import { getLocatorFromTrackPosition } from "./syncListeners"
 
 const CHECKPOINT_INTERVAL_MS = 5_000
@@ -53,7 +57,10 @@ startAppListening({
         track,
         position,
       )
-      if (!locator) return
+      if (!locator) {
+        setLastPositionStatus(`no text position for ${format} audio`)
+        return
+      }
 
       // The furthest point listened to, pinned on top of the bookmarks.
       try {
@@ -64,8 +71,13 @@ startAppListening({
         )
         if (audioSeconds !== null) {
           await recordListening(bookUuid, locator, audioSeconds)
+        } else {
+          setLastPositionStatus("current track not in the track list")
         }
       } catch (e) {
+        setLastPositionStatus(
+          `error: ${e instanceof Error ? e.message : String(e)}`,
+        )
         logger.warn("Failed to update the last position")
         logger.warn(e)
       }
@@ -79,6 +91,9 @@ startAppListening({
         )
         .unwrap()
     } catch (e) {
+      setLastPositionStatus(
+        `checkpoint error: ${e instanceof Error ? e.message : String(e)}`,
+      )
       logger.warn("Failed to save a playback checkpoint")
       logger.warn(e)
     } finally {

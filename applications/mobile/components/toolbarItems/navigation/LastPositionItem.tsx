@@ -11,7 +11,10 @@ import { getHrefChapterTitle, positionToPageCount } from "@/links"
 import { getAudiobookLocatorDetails } from "@/modules/readium"
 import { bookmarkPressed } from "@/store/actions"
 import { useAppDispatch } from "@/store/appState"
-import { useLastPosition } from "@/store/listeners/lastPosition"
+import {
+  getLastPositionStatus,
+  useLastPosition,
+} from "@/store/listeners/lastPosition"
 import {
   useGetBookPositionsQuery,
   useGetBookQuery,
@@ -35,7 +38,23 @@ export function LastPositionItem({ bookUuid, format, onClose }: Props) {
       : skipToken,
   )
 
-  if (!lastPosition) return null
+  if (!lastPosition) {
+    // Always visible, so it is clear the feature is there and why it is empty.
+    return (
+      <View className="border-border my-0.5 flex-row items-center gap-3 rounded-md border px-3 py-3">
+        <Icon as={History} size={20} />
+        <View className="flex-1">
+          <Text className="text-xs uppercase">Last position</Text>
+          <Text className="mt-1 text-sm">
+            Not set yet: it is set after 30 s of uninterrupted listening.
+          </Text>
+          <Text variant="muted" className="mt-1 text-xs">
+            Status: {getLastPositionStatus()}
+          </Text>
+        </View>
+      </View>
+    )
+  }
   const { locator } = lastPosition
 
   let title: string

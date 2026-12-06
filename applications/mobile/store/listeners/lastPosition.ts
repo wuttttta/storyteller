@@ -4,7 +4,7 @@
  * It is shown pinned on top of the bookmarks and only ever moves forward, so
  * an accidental tap, page turn, search or chapter jump can never lose it.
  *
- * It advances only after a minute of uninterrupted listening: right after any
+ * It advances only after 30 s of uninterrupted listening: right after any
  * jump (forward or back) the clock starts again, so jumping ahead and
  * listening for a few seconds does not move it.
  */
@@ -26,7 +26,7 @@ export type LastPosition = {
 }
 
 /** Uninterrupted listening needed before the mark moves. */
-const MIN_RUN_MS = 60_000
+const MIN_RUN_MS = 30_000
 /** Checkpoints further apart than this are not one run. */
 const MAX_GAP_MS = 20_000
 /** Fastest playback speed allowed for, plus slack, to tell play from a jump. */
@@ -78,6 +78,18 @@ export function audioSecondsOf(
   return null
 }
 
+/**
+ * What the last playback checkpoint did, shown while a book has no last
+ * position yet, so a screenshot tells why it is still empty.
+ */
+let status = "no audio checkpoint yet in this session"
+export function setLastPositionStatus(value: string) {
+  status = value
+}
+export function getLastPositionStatus() {
+  return status
+}
+
 let run: {
   bookUuid: UUID
   audioSeconds: number
@@ -101,10 +113,14 @@ export async function recordListening(
       ((now - run.at) / 1000) * MAX_SPEED + SLACK_SECONDS
   const startedAt = continuous && run ? run.startedAt : now
   run = { bookUuid, audioSeconds, at: now, startedAt }
-  if (now - startedAt < MIN_RUN_MS) return
+  if (now - startedAt < MIN_RUN_MS) {
+    status = `listening for ${Math.round((now - startedAt) / 1000)} s of ${MIN_RUN_MS / 1000} s`
+    return
+  }
 
   const stored = await getLastPosition(bookUuid)
   if (stored && stored.audioSeconds >= audioSeconds) return
   const next: LastPosition = { locator, audioSeconds, updatedAt: now }
   await AsyncStorage.setItem(key(bookUuid), JSON.stringify(next))
+  status = "saved"
 }
