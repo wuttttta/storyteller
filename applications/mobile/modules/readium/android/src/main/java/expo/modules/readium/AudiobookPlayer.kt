@@ -125,7 +125,11 @@ data class Track(
             return Track(
                 uri = mediaItem.localConfiguration?.uri ?: return null,
                 relativeUri = mediaItem.mediaId,
-                bookUuid = mediaItem.localConfiguration?.tag as? String ?: return null,
+                // Fork: the tag does not survive the trip from the media session to
+                // its controller, so getTracks() returned nothing; the extras do.
+                bookUuid = mediaItem.localConfiguration?.tag as? String
+                    ?: mediaItem.mediaMetadata.extras?.getString("bookUuid")
+                    ?: return null,
                 title = mediaItem.mediaMetadata.title?.toString() ?: return null,
                 bookTitle = mediaItem.mediaMetadata.albumTitle?.toString() ?: return null,
                 author = mediaItem.mediaMetadata.artist?.toString(),

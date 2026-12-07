@@ -64,16 +64,13 @@ startAppListening({
 
       // The furthest point listened to, pinned on top of the bookmarks.
       try {
-        const audioSeconds = audioSecondsOf(
-          await Storyteller.getTracks(),
-          track,
-          position,
-        )
-        if (audioSeconds !== null) {
-          await recordListening(bookUuid, locator, audioSeconds)
-        } else {
-          setLastPositionStatus("current track not in the track list")
-        }
+        // If the track list is unavailable, order by track index instead: a
+        // track is never 10^6 s long, so index * 10^6 + position still sorts
+        // and stays continuous within a track.
+        const audioSeconds =
+          audioSecondsOf(await Storyteller.getTracks(), track, position) ??
+          (await Storyteller.getCurrentTrackIndex()) * 1_000_000 + position
+        await recordListening(bookUuid, locator, audioSeconds)
       } catch (e) {
         setLastPositionStatus(
           `error: ${e instanceof Error ? e.message : String(e)}`,
