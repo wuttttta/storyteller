@@ -156,6 +156,11 @@ export default function Home() {
               },
             },
             {
+              id: "stats",
+              title: "Statistics",
+              onPress: () => router.push("/stats"),
+            },
+            {
               id: "create-readalong",
               title: "Create read-along",
               onPress: () => router.push("/readalong"),

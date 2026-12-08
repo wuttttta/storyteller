@@ -172,13 +172,13 @@ jobs:
         run: |
           yarn tsc --version
           yarn tsc -p tsconfig.readalong.json --pretty false > "$RUNNER_TEMP/tsc.txt" 2>&1 || true
-          if grep -E '^(readalong/|app/\(root\)/(readalong|book-search)\.tsx|store/listeners/playbackCheckpointListener\.ts|components/toolbarItems/SearchItem\.tsx|store/listeners/lastPosition\.ts|components/toolbarItems/navigation/LastPositionItem\.tsx)' "$RUNNER_TEMP/tsc.txt"; then
+          if grep -E '^(readalong/|app/\(root\)/(readalong|book-search)\.tsx|store/listeners/playbackCheckpointListener\.ts|components/toolbarItems/SearchItem\.tsx|store/listeners/lastPosition\.ts|components/toolbarItems/navigation/LastPositionItem\.tsx|store/listeners/readingStats\.ts|app/\(root\)/stats\.tsx)' "$RUNNER_TEMP/tsc.txt"; then
             echo "::error title=Type errors::The read-along screen has type errors (listed above)."
             exit 1
           fi
-          files=$(yarn tsc -p tsconfig.readalong.json --listFilesOnly 2>/dev/null | grep -cE 'readalong|playbackCheckpoint|book-search|SearchItem|lastPosition|LastPositionItem' || true)
+          files=$(yarn tsc -p tsconfig.readalong.json --listFilesOnly 2>/dev/null | grep -cE 'readalong|playbackCheckpoint|book-search|SearchItem|lastPosition|LastPositionItem|readingStats|stats\.tsx' || true)
           echo "::notice title=Type-check::$(yarn tsc --version): no errors in $files read-along files; $(wc -l < "$RUNNER_TEMP/tsc.txt") lines from elsewhere ignored"
-          [ "$files" -ge 7 ] || { echo "::error title=Type-check::tsc did not see the read-along files"; exit 1; }
+          [ "$files" -ge 9 ] || { echo "::error title=Type-check::tsc did not see the read-along files"; exit 1; }
 
       - name: Generate the native Android project
         env:

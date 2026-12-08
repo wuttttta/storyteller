@@ -105,6 +105,15 @@ export default function ModalLayout() {
         }}
       />
       <Stack.Screen
+        name="stats"
+        options={{
+          headerShown: true,
+          headerShadowVisible: false,
+          title: "Statistics",
+          ...javaScriptBackButton(),
+        }}
+      />
+      <Stack.Screen
         name="book-search"
         options={{
           presentation: modalPresentation,
