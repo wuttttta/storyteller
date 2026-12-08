@@ -20,7 +20,6 @@ import { positionToPageCount } from "@/links"
 import { logger } from "@/logger"
 import { localApi } from "@/store/localApi"
 import { getCurrentlyPlayingFormat } from "@/store/selectors/bookshelfSelectors"
-import { type UUID } from "@/uuid"
 
 import { startAppListening } from "./listenerMiddleware"
 
