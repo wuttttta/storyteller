@@ -5,6 +5,9 @@
  */
 import * as FileSystem from "expo-file-system/legacy"
 import * as SecureStore from "expo-secure-store"
+import { PermissionsAndroid, Platform } from "react-native"
+
+import ReadiumModule from "@/modules/readium/src/ReadiumModule"
 
 export const DEFAULT_SERVER_URL = "https://read.varie.lol"
 
@@ -235,4 +238,126 @@ export function formatBytes(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
   if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+// ----- Background jobs (fork: android ReadalongWorker) ----------------------
+//
+// The app creates the job, writes the spec below and hands over to a native
+// background worker that uploads, waits for the server and downloads the
+// result, with a progress notification, so the app does not have to stay
+// open. The worker reports through STATE_FILE; the app imports the finished
+// read-along the next time it is open (importFinishedReadalong).
+
+const SPEC_FILE = `${FileSystem.documentDirectory}readalong-job.json`
+const STATE_FILE = `${FileSystem.documentDirectory}readalong-state.json`
+
+export interface BackgroundState {
+  jobId: string
+  title?: string
+  phase?: "upload" | "server" | "download" | "done" | "failed"
+  text?: string
+  progress?: number
+  error?: string
+  resultUri?: string
+}
+
+function toPath(uri: string) {
+  return decodeURIComponent(uri.replace(/^file:\/\//, ""))
+}
+
+async function sizeOf(file: PickedFile) {
+  if (file.size) return file.size
+  const info = await FileSystem.getInfoAsync(file.uri)
+  return info.exists ? info.size : 0
+}
+
+export async function startBackgroundJob(
+  config: ServerConfig,
+  job: Job,
+  language: string,
+  title: string,
+  epub: PickedFile,
+  audio: PickedFile[],
+) {
+  if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
+    // Without it the work still runs, only the progress is not shown.
+    await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    ).catch(() => undefined)
+  }
+  const files = await Promise.all(
+    [epub, ...audio].map(async (file, i) => ({
+      kind: i === 0 ? "epub" : "audio",
+      name: file.name,
+      path: toPath(file.uri),
+      size: await sizeOf(file),
+    })),
+  )
+  const spec = {
+    serverUrl: config.url,
+    token: config.token,
+    jobId: job.id,
+    title,
+    language,
+    files,
+  }
+  await FileSystem.deleteAsync(STATE_FILE, { idempotent: true })
+  await FileSystem.writeAsStringAsync(SPEC_FILE, JSON.stringify(spec))
+  ReadiumModule.startReadalongWork()
+}
+
+export async function readBackgroundState(): Promise<BackgroundState | null> {
+  try {
+    const info = await FileSystem.getInfoAsync(STATE_FILE)
+    if (!info.exists) {
+      const spec = await FileSystem.getInfoAsync(SPEC_FILE)
+      if (!spec.exists) return null
+      const raw = await FileSystem.readAsStringAsync(SPEC_FILE)
+      const { jobId, title } = JSON.parse(raw) as { jobId: string; title: string }
+      return { jobId, title, phase: "upload", text: "Starting…" }
+    }
+    return JSON.parse(
+      await FileSystem.readAsStringAsync(STATE_FILE),
+    ) as BackgroundState
+  } catch {
+    return null
+  }
+}
+
+export async function clearBackgroundState() {
+  await FileSystem.deleteAsync(STATE_FILE, { idempotent: true })
+  await FileSystem.deleteAsync(SPEC_FILE, { idempotent: true })
+}
+
+export async function cancelBackgroundJob(config: ServerConfig | null) {
+  ReadiumModule.cancelReadalongWork()
+  const state = await readBackgroundState()
+  if (config && state) await deleteJob(config, state.jobId)
+  await clearBackgroundState()
+  await setActiveJob(null)
+}
+
+let importing = false
+
+/**
+ * If the background worker has finished a read-along, add it to the library.
+ * Returns true when it did. Safe to call from several places at once.
+ */
+export async function importFinishedReadalong(
+  onImport: (uri: string) => void,
+): Promise<boolean> {
+  if (importing) return false
+  importing = true
+  try {
+    const state = await readBackgroundState()
+    if (state?.phase !== "done" || !state.resultUri) return false
+    const info = await FileSystem.getInfoAsync(state.resultUri)
+    await clearBackgroundState()
+    await setActiveJob(null)
+    if (!info.exists) return false
+    onImport(state.resultUri)
+    return true
+  } finally {
+    importing = false
+  }
 }

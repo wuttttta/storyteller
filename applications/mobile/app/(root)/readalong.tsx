@@ -18,11 +18,13 @@ import { Text } from "@/components/ui/text"
 import { usesSystemHeader } from "@/lib/nativeChrome"
 import { cn } from "@/lib/utils"
 import {
+  type BackgroundState,
   DEFAULT_SERVER_URL,
   type Job,
   LANGUAGES,
   type PickedFile,
   type ServerConfig,
+  cancelBackgroundJob,
   cleanCache,
   createJob,
   deleteJob,
@@ -30,18 +32,19 @@ import {
   downloadResult,
   formatBytes,
   getJob,
+  importFinishedReadalong,
   loadActiveJob,
   loadConfig,
+  readBackgroundState,
   saveConfig,
   setActiveJob,
-  startJob,
-  uploadFile,
+  startBackgroundJob,
 } from "@/readalong/client"
 import { bookImported } from "@/store/actions"
 
 type Status =
   | { kind: "idle" }
-  | { kind: "uploading"; label: string; progress: number }
+  | { kind: "background"; state: BackgroundState }
   | { kind: "server"; job: Job }
   | { kind: "downloading"; progress: number }
   | { kind: "error"; message: string }
@@ -155,6 +158,36 @@ export default function ReadalongPage() {
     [finish],
   )
 
+  /** Show what the background worker is doing until it finishes. */
+  const watchBackground = useCallback(async () => {
+    for (;;) {
+      if (!alive.current) return
+      const imported = await importFinishedReadalong((url) => {
+        dispatch(bookImported({ url, from: "home" }))
+      })
+      if (imported) {
+        if (alive.current) router.replace("/")
+        return
+      }
+      const state = await readBackgroundState()
+      if (!alive.current) return
+      if (!state) {
+        setStatus({ kind: "idle" })
+        return
+      }
+      if (state.phase === "failed") {
+        await cancelBackgroundJob(null)
+        setStatus({
+          kind: "error",
+          message: state.error ?? "The read-along could not be created.",
+        })
+        return
+      }
+      setStatus({ kind: "background", state })
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+    }
+  }, [dispatch, router])
+
   const fail = useCallback((e: unknown) => {
     if (!alive.current) return
     setStatus({
@@ -170,6 +203,11 @@ export default function ReadalongPage() {
       setConfig(cfg)
       if (cfg) setServerUrl(cfg.url)
       setLoaded(true)
+      if (await readBackgroundState()) {
+        await watchBackground()
+        return
+      }
+      // A job started by an older version, followed from the app.
       const active = await loadActiveJob()
       if (cfg && active) {
         try {
@@ -184,7 +222,7 @@ export default function ReadalongPage() {
         }
       }
     })()
-  }, [follow, fail])
+  }, [follow, fail, watchBackground])
 
   async function onSaveServer() {
     setSavingServer(true)
@@ -243,34 +281,13 @@ export default function ReadalongPage() {
       const job = await createJob(config, title)
       jobId = job.id
       await setActiveJob(job.id)
-
-      const files = [epub, ...audio]
-      const total = files.reduce((sum, f) => sum + (f.size ?? 1), 0)
-      let done = 0
-      for (const [i, file] of files.entries()) {
-        const label =
-          i === 0 ? "Sending the book" : `Sending audio ${i} of ${audio.length}`
-        const path =
-          i === 0
-            ? `/jobs/${job.id}/epub`
-            : `/jobs/${job.id}/audio/${encodeURIComponent(file.name)}`
-        await uploadFile(config, path, file, (fraction) => {
-          if (!alive.current) return
-          setStatus({
-            kind: "uploading",
-            label,
-            progress: (done + fraction * (file.size ?? 1)) / total,
-          })
-        })
-        done += file.size ?? 1
-      }
-
-      await startJob(config, job.id, language)
-      await deletePicked(files)
+      // From here a background worker does the rest, with a notification:
+      // the app can be closed (see ReadalongWorker.kt).
+      await startBackgroundJob(config, job, language, title, epub, audio)
+      jobId = null
       setEpub(null)
       setAudio([])
-      jobId = null
-      await follow(config, job.id)
+      await watchBackground()
     } catch (e) {
       if (jobId) {
         await deleteJob(config, jobId)
@@ -281,16 +298,14 @@ export default function ReadalongPage() {
   }
 
   async function onCancel() {
+    await cancelBackgroundJob(config)
     const active = await loadActiveJob()
     if (config && active) await deleteJob(config, active)
     await setActiveJob(null)
     router.replace("/")
   }
 
-  const busy =
-    status.kind === "uploading" ||
-    status.kind === "server" ||
-    status.kind === "downloading"
+  const busy = status.kind === "server" || status.kind === "downloading"
   const audioBytes = audio.reduce((sum, f) => sum + (f.size ?? 0), 0)
   const showServerForm = loaded && (!config || editingServer)
 
@@ -402,13 +417,24 @@ export default function ReadalongPage() {
           </View>
         )}
 
-        {status.kind === "uploading" && (
+        {status.kind === "background" && (
           <View className="gap-3">
             <Text>
-              {status.label} · {percent(status.progress)}
+              {status.state.text ?? "Working…"}
+              {status.state.progress !== undefined &&
+              status.state.phase !== "server"
+                ? ` · ${percent(status.state.progress)}`
+                : ""}
             </Text>
-            <ProgressBar fraction={status.progress} />
-            <Text variant="muted">Keep the app open while files are sent.</Text>
+            <ProgressBar fraction={status.state.progress ?? 0} />
+            <Text variant="muted">
+              You can close the app: this continues in the background with a
+              notification, and the read-along is added to your library the
+              next time you open Storyteller.
+            </Text>
+            <Button variant="ghost" size="flex" onPress={() => void onCancel()}>
+              <Text>Cancel</Text>
+            </Button>
           </View>
         )}
 

@@ -1,6 +1,8 @@
 import { configureStore } from "@reduxjs/toolkit"
 import "react-native-get-random-values"
 
+import { addReadalongAutoImport } from "@/readalong/autoImport"
+
 import { addSleepTimerEventListeners } from "./events/sleepTimerEvents"
 import { addStorytellerEventListeners } from "./events/storytellerEvents"
 import "./listeners/bookDetailListener"
@@ -47,4 +49,5 @@ export const store = configureStore({
 
 addStorytellerEventListeners(store)
 addPlaybackCheckpoints(store)
+addReadalongAutoImport(store)
 addSleepTimerEventListeners(store)

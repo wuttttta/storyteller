@@ -1,5 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Fork: background read-along uploads (ReadalongWorker) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <provider
             android:name="expo.modules.readium.AudioCoverProvider"
@@ -10,5 +15,11 @@
         <service
             android:name="expo.modules.readium.HeadlessJsTaskRunnerService"
             android:exported="false" />
+
+        <!-- Fork: WorkManager's foreground service, typed for ReadalongWorker -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 </manifest>

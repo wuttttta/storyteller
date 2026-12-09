@@ -226,6 +226,18 @@ class ReadiumModule : Module(), Listener {
             )
         }
 
+        // Fork addition: background read-along creation, see ReadalongWorker.kt.
+        // The app has written files/readalong-job.json first.
+        Function("startReadalongWork") { ->
+            val context = appContext.reactContext ?: throw Exception("No context")
+            ReadalongWorker.enqueue(context)
+        }
+
+        Function("cancelReadalongWork") { ->
+            val context = appContext.reactContext ?: throw Exception("No context")
+            ReadalongWorker.cancel(context)
+        }
+
         // Fork addition: full-text search, see BookSearch.kt.
         AsyncFunction("searchBook") Coroutine { bookUuid: String, query: String, limit: Int ->
             return@Coroutine BookSearch.search(bookUuid, query, limit)
