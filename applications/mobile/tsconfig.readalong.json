@@ -14,6 +14,8 @@
     "components/toolbarItems/navigation/LastPositionItem.tsx",
     "store/listeners/readingStats.ts",
     "app/(root)/stats.tsx",
+    "components/LibraryView.tsx",
+    "app/(root)/index.tsx",
     "uniwind-types.d.ts",
     "globals.d.ts"
   ]

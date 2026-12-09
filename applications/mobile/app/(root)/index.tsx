@@ -1,8 +1,8 @@
 import * as DocumentPicker from "expo-document-picker"
 import { Link, useRouter } from "expo-router"
 import { StatusBar } from "expo-status-bar"
-import { EllipsisVertical } from "lucide-react-native"
-import { useEffect, useMemo, useRef } from "react"
+import { EllipsisVertical, LayoutGrid, List } from "lucide-react-native"
+import { useEffect, useRef } from "react"
 import {
   Image,
   Pressable,
@@ -13,8 +13,8 @@ import {
   View,
 } from "react-native"
 
+import { LibraryView, useLibraryLayout } from "@/components/LibraryView"
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
-import { Shelf } from "@/components/Shelf"
 import { Group } from "@/components/ui/Group"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
@@ -22,25 +22,13 @@ import { Input } from "@/components/ui/input"
 import { Menu } from "@/components/ui/menu"
 import { Text } from "@/components/ui/text"
 import { type BookWithRelations } from "@/database/books"
-import { type Collection } from "@/database/collections"
 import { useIsFocused } from "@/hooks/useIsFocused"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
 import { bookImported } from "@/store/actions"
 import { useAppDispatch } from "@/store/appState"
-import {
-  useListBooksQuery as useListLocalBooksQuery,
-  useListCollectionsQuery,
-} from "@/store/localApi"
-
-import {
-  filterCurrentlyReading,
-  filterNextUp,
-  filterRecentlyAdded,
-  filterStartReading,
-} from "./shelf/[type]"
+import { useListBooksQuery as useListLocalBooksQuery } from "@/store/localApi"
 
 const EMPTY_BOOKS: BookWithRelations[] = []
-const EMPTY_COLLECTIONS: Collection[] = []
 
 async function pickBookFile() {
   const result = await DocumentPicker.getDocumentAsync({
@@ -59,7 +47,7 @@ export default function Home() {
 
   const { isLoading, refetch } = useListAllServerBooks()
   const { data: liveBooks = EMPTY_BOOKS } = useListLocalBooksQuery()
-  const { data: collections = EMPTY_COLLECTIONS } = useListCollectionsQuery()
+  const [layout, setLayout] = useLibraryLayout()
 
   const staleBooksRef = useRef<BookWithRelations[]>(liveBooks)
 
@@ -71,49 +59,6 @@ export default function Home() {
       staleBooksRef.current = liveBooks
     }
   }, [isFocused, liveBooks])
-
-  const onDevice = useMemo(() => {
-    return books
-      .filter(
-        (book) =>
-          book.audiobook?.downloadStatus === "DOWNLOADED" ||
-          book.ebook?.downloadStatus === "DOWNLOADED" ||
-          book.readaloud?.downloadStatus === "DOWNLOADED",
-      )
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).valueOf() - new Date(a.createdAt).valueOf(),
-      )
-  }, [books])
-
-  const currentlyReading = useMemo(() => {
-    return filterCurrentlyReading(books)
-  }, [books])
-
-  const nextUp = useMemo(() => filterNextUp(books), [books])
-
-  const startReading = useMemo(() => filterStartReading(books), [books])
-
-  const recentlyAdded = useMemo(() => filterRecentlyAdded(books), [books])
-
-  const booksByCollection = useMemo(
-    () =>
-      Object.fromEntries(
-        collections.map((collection) => [
-          collection.uuid,
-          books
-            .filter((book) =>
-              book.collections.some((c) => c.uuid === collection.uuid),
-            )
-            .sort(
-              (a, b) =>
-                new Date(b.createdAt).valueOf() -
-                new Date(a.createdAt).valueOf(),
-            ),
-        ]),
-      ),
-    [books, collections],
-  )
 
   const scrollViewRef = useRef<ScrollViewInstance>(null)
 
@@ -145,6 +90,22 @@ export default function Home() {
             />
           </Pressable>
         </Link>
+        <Button
+          variant="ghost"
+          size="icon"
+          accessibilityLabel={
+            layout === "grid" ? "Show books as a list" : "Show books as a grid"
+          }
+          onPress={() => {
+            setLayout(layout === "grid" ? "list" : "grid")
+          }}
+        >
+          <Icon
+            as={layout === "grid" ? List : LayoutGrid}
+            size={24}
+            className="text-primary"
+          />
+        </Button>
         <Menu
           actions={[
             {
@@ -194,53 +155,9 @@ export default function Home() {
           />
         }
       >
-        <Shelf
-          label="On this device"
-          books={onDevice}
-          href={{ pathname: "/shelf/[type]", params: { type: "on-device" } }}
-        />
-        <Shelf
-          label="Currently reading"
-          books={currentlyReading}
-          href={{
-            pathname: "/shelf/[type]",
-            params: { type: "currently-reading" },
-          }}
-        />
-        <Shelf
-          label="Next up"
-          books={nextUp}
-          href={{ pathname: "/shelf/[type]", params: { type: "next-up" } }}
-        />
-        <Shelf
-          label="Start reading"
-          books={startReading}
-          href={{
-            pathname: "/shelf/[type]",
-            params: { type: "start-reading" },
-          }}
-        />
-        <Shelf
-          label="Recently added"
-          books={recentlyAdded}
-          href={{
-            pathname: "/shelf/[type]",
-            params: { type: "recently-added" },
-          }}
-        />
-        {collections.map((collection) => (
-          <Shelf
-            key={collection.uuid}
-            label={collection.name}
-            books={booksByCollection[collection.uuid] ?? []}
-            href={{
-              pathname: "/collection/[uuid]",
-              params: {
-                uuid: collection.uuid,
-              },
-            }}
-          />
-        ))}
+        {/* Fork: the whole library once, as a grid or a list, instead of
+            upstream's shelves that repeated the same books. */}
+        <LibraryView books={books} layout={layout} />
         {books.length === 0 && (
           <View className="bg-border mr-5 gap-4 rounded p-4">
             <Text>You don’t have any books available, yet!</Text>
