@@ -1,9 +1,16 @@
 import * as DocumentPicker from "expo-document-picker"
 import { Link, useRouter } from "expo-router"
 import { StatusBar } from "expo-status-bar"
-import { EllipsisVertical, LayoutGrid, List } from "lucide-react-native"
-import { useEffect, useRef } from "react"
 import {
+  CloudDownload,
+  EllipsisVertical,
+  LayoutGrid,
+  List,
+} from "lucide-react-native"
+import { useCallback, useEffect, useRef } from "react"
+import {
+  ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -13,7 +20,11 @@ import {
   View,
 } from "react-native"
 
-import { LibraryView, useLibraryLayout } from "@/components/LibraryView"
+import {
+  LibraryView,
+  type ServerDownload,
+  useLibraryLayout,
+} from "@/components/LibraryView"
 import { MiniPlayerWidget } from "@/components/MiniPlayerWidget"
 import { Group } from "@/components/ui/Group"
 import { Button } from "@/components/ui/button"
@@ -24,6 +35,7 @@ import { Text } from "@/components/ui/text"
 import { type BookWithRelations } from "@/database/books"
 import { useIsFocused } from "@/hooks/useIsFocused"
 import { useListAllServerBooks } from "@/hooks/useListAllServerBooks"
+import { useServerReadalongs } from "@/readalong/useServerReadalongs"
 import { bookImported } from "@/store/actions"
 import { useAppDispatch } from "@/store/appState"
 import { useListBooksQuery as useListLocalBooksQuery } from "@/store/localApi"
@@ -48,6 +60,19 @@ export default function Home() {
   const { isLoading, refetch } = useListAllServerBooks()
   const { data: liveBooks = EMPTY_BOOKS } = useListLocalBooksQuery()
   const [layout, setLayout] = useLibraryLayout()
+  // Fork: read-alongs on the readalong server that are not on this phone,
+  // shown in the library with a download badge (Kindle-style).
+  const server = useServerReadalongs()
+  const { download: serverDownload, sync: serverSync } = server
+  const onServerDownload: ServerDownload = useCallback(
+    async (book, onProgress) => {
+      const uri = await serverDownload(book, onProgress)
+      if (!uri) return false
+      dispatch(bookImported({ url: uri, from: "home" }))
+      return true
+    },
+    [dispatch, serverDownload],
+  )
 
   const staleBooksRef = useRef<BookWithRelations[]>(liveBooks)
 
@@ -90,6 +115,25 @@ export default function Home() {
             />
           </Pressable>
         </Link>
+        {server.config ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            accessibilityLabel="Check the read-along server for books"
+            disabled={server.syncing}
+            onPress={() => {
+              void serverSync().then((error) => {
+                if (error) Alert.alert("Could not reach the server", error)
+              })
+            }}
+          >
+            {server.syncing ? (
+              <ActivityIndicator />
+            ) : (
+              <Icon as={CloudDownload} size={24} className="text-primary" />
+            )}
+          </Button>
+        ) : null}
         <Button
           variant="ghost"
           size="icon"
@@ -156,14 +200,21 @@ export default function Home() {
             refreshing={isLoading}
             onRefresh={() => {
               refetch()
+              void serverSync()
             }}
           />
         }
       >
         {/* Fork: the whole library once, as a grid or a list, instead of
             upstream's shelves that repeated the same books. */}
-        <LibraryView books={books} layout={layout} />
-        {books.length === 0 && (
+        <LibraryView
+          books={books}
+          layout={layout}
+          serverBooks={server.books}
+          serverToken={server.config?.token}
+          onServerDownload={onServerDownload}
+        />
+        {books.length === 0 && server.books.length === 0 && (
           <View className="bg-border mr-5 gap-4 rounded p-4">
             <Text>You don’t have any books available, yet!</Text>
             <Text>

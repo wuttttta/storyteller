@@ -12,6 +12,7 @@ import fs from "node:fs/promises"
 import http from "node:http"
 import path from "node:path"
 import { pipeline } from "node:stream/promises"
+import { inflateRawSync } from "node:zlib"
 
 const env = process.env
 const PORT = Number(env.PORT || 4200)
@@ -464,7 +465,131 @@ async function handle(req, res) {
     return
   }
 
+  if (action === "cover" && parts.length === 3 && method === "GET") {
+    if (job.state !== "done") throw new HttpError(409, `Job is ${job.state}`)
+    const cover = await coverOf(job)
+    if (!cover) throw new HttpError(404, "No cover in this book")
+    res.writeHead(200, {
+      "content-type": cover.type,
+      "content-length": cover.data.length,
+      "cache-control": "private, max-age=86400",
+    })
+    res.end(cover.data)
+    return
+  }
+
   throw new HttpError(404, "Not found")
+}
+
+// ---------------------------------------------------------------- covers
+//
+// The app shows server read-alongs in its library with their covers. The
+// cover is read out of result.epub (a ZIP) once and cached next to it. Only
+// the ZIP central directory and the few entries needed are read, so this
+// stays cheap even for a 600 MB book.
+
+const COVER_TYPES = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" }
+
+async function readZipEntries(file) {
+  const handle = await fs.open(file, "r")
+  try {
+    const { size } = await handle.stat()
+    const tailSize = Math.min(size, 65_557)
+    const tail = Buffer.alloc(tailSize)
+    await handle.read(tail, 0, tailSize, size - tailSize)
+    const eocd = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+    if (eocd < 0) throw new Error("not a zip file")
+    const count = tail.readUInt16LE(eocd + 10)
+    const dirSize = tail.readUInt32LE(eocd + 12)
+    const dirOffset = tail.readUInt32LE(eocd + 16)
+    const dir = Buffer.alloc(dirSize)
+    await handle.read(dir, 0, dirSize, dirOffset)
+    const entries = new Map()
+    let p = 0
+    for (let i = 0; i < count && dir.readUInt32LE(p) === 0x02014b50; i++) {
+      const method = dir.readUInt16LE(p + 10)
+      const compressed = dir.readUInt32LE(p + 20)
+      const nameLength = dir.readUInt16LE(p + 28)
+      const extraLength = dir.readUInt16LE(p + 30)
+      const commentLength = dir.readUInt16LE(p + 32)
+      const localOffset = dir.readUInt32LE(p + 42)
+      const name = dir.toString("utf8", p + 46, p + 46 + nameLength)
+      entries.set(name, { method, compressed, localOffset })
+      p += 46 + nameLength + extraLength + commentLength
+    }
+    const read = async (name) => {
+      const entry = entries.get(name)
+      if (!entry) return null
+      const header = Buffer.alloc(30)
+      await handle.read(header, 0, 30, entry.localOffset)
+      const start = entry.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
+      const data = Buffer.alloc(entry.compressed)
+      await handle.read(data, 0, entry.compressed, start)
+      if (entry.method === 0) return data
+      if (entry.method === 8) return inflateRawSync(data)
+      throw new Error(`unsupported zip method ${entry.method}`)
+    }
+    return { entries, read, close: () => handle.close() }
+  } catch (err) {
+    await handle.close()
+    throw err
+  }
+}
+
+function attr(tag, name) {
+  return new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, "i").exec(tag)?.[1] ?? null
+}
+
+async function extractCover(epub) {
+  const zip = await readZipEntries(epub)
+  try {
+    const container = (await zip.read("META-INF/container.xml"))?.toString("utf8") ?? ""
+    const opfPath = attr(/<rootfile\b[^>]*>/i.exec(container)?.[0] ?? "", "full-path")
+    if (!opfPath) return null
+    const opf = (await zip.read(opfPath))?.toString("utf8") ?? ""
+    const items = [...opf.matchAll(/<item\b[^>]*>/gi)].map((m) => m[0])
+    // EPUB 3: properties="cover-image"; EPUB 2: <meta name="cover" content="id">
+    let href = attr(items.find((t) => /properties\s*=\s*["'][^"']*cover-image/i.test(t)) ?? "", "href")
+    if (!href) {
+      const meta = [...opf.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]).find((t) => attr(t, "name") === "cover")
+      const id = meta && attr(meta, "content")
+      if (id) href = attr(items.find((t) => attr(t, "id") === id) ?? "", "href")
+    }
+    if (!href) return null
+    const name = path.posix.normalize(path.posix.join(path.posix.dirname(opfPath), decodeURIComponent(href)))
+    const type = COVER_TYPES[path.posix.extname(name).toLowerCase()]
+    const data = type && (await zip.read(name))
+    return data ? { type, ext: path.posix.extname(name).toLowerCase(), data } : null
+  } finally {
+    await zip.close()
+  }
+}
+
+async function coverOf(job) {
+  const dir = jobDir(job.id)
+  for (const ext of Object.keys(COVER_TYPES)) {
+    try {
+      return { type: COVER_TYPES[ext], data: await fs.readFile(path.join(dir, `cover${ext}`)) }
+    } catch {
+      // not cached with this extension
+    }
+  }
+  if (job.noCover) return null
+  let cover
+  try {
+    cover = await extractCover(path.join(dir, "result.epub"))
+  } catch (err) {
+    // not remembered: a fixed server should be able to try again
+    console.error(`cover of ${job.id}: ${err.message}`)
+    return null
+  }
+  if (!cover) {
+    job.noCover = true
+    await saveJob(job)
+    return null
+  }
+  await fs.writeFile(path.join(dir, `cover${cover.ext}`), cover.data)
+  return cover
 }
 
 const server = http.createServer((req, res) => {
