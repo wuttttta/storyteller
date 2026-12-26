@@ -89,7 +89,10 @@ jobs:
               fi
               exit 1
             fi
-            git push origin HEAD:main
+            # --no-verify skips git-lfs's pre-push hook: it would try to upload
+            # the LFS objects of upstream's new commits, which were never
+            # downloaded (GIT_LFS_SKIP_SMUDGE) and are not needed here.
+            git push --no-verify origin HEAD:main
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
