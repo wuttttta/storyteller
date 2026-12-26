@@ -479,6 +479,7 @@ async function setAudioCoverImage(epub: Epub, href: string, data: Uint8Array) {
     throw new Error(`Cover type ${mediaType.mime} is not allowed: ${href}`)
   }
 
+  await epub.removeManifestItem("audio-cover-image")
   await epub.addManifestItem(
     {
       id: "audio-cover-image",
@@ -806,6 +807,7 @@ export async function writeMetadataToAudiobook(
   const directory = book.audiobook.filepath
 
   const tracks = await getAudiobookTracks(directory)
+  let failure: Error | null = null
   let coverPath: null | string = null
   if (cover) {
     const ext =
@@ -848,10 +850,7 @@ export async function writeMetadataToAudiobook(
       await audiobook.saveAndClose()
     }
   } catch (e) {
-    logger.error({
-      err: e,
-      msg: `Failed to write metadata to audiobook ${book.title} ${book.assetDir}, skipping`,
-    })
+    failure = e instanceof Error ? e : new Error(String(e))
   }
 
   try {
@@ -891,4 +890,6 @@ export async function writeMetadataToAudiobook(
   } catch {
     // We might not have any processed audio files yet, which is fine
   }
+
+  if (failure) throw failure
 }

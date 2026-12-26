@@ -6,9 +6,10 @@ import { IDENTIFIER_KINDS } from "@/database/identifiers"
 import { COVER_ORIGINS } from "@/database/images"
 import { toIsoDateString } from "@/dates"
 import { ALIGNMENT_GRADES } from "@/fields"
-import { JOB_STATUSES } from "@/jobStatuses"
+import { JOB_STATUSES, JOB_TYPES } from "@/jobStatuses"
 import { marcRelators } from "@/metadata/marcRelators"
 import { uuidv4 } from "@/schemas/uuid"
+import { STAGES } from "@/work/stages"
 
 import { ImageSchemaV2 } from "./image"
 import { ReadiumLocatorSchema } from "./position"
@@ -161,8 +162,8 @@ export const BookSchemaV2 = z.object({
   alignedWith: z.nullish(
     z.string().meta({
       description:
-        "The transcription engine and model used to produce the transcriptions the last time this book was aligned.",
-      example: "whisper.cpp:tiny.en",
+        "The CTC engine used to produce the emissions the last time this book was aligned.",
+      example: "ctc-local",
     }),
   ),
   assetsDir: z.nullish(
@@ -335,11 +336,9 @@ export const BookSchemaV2 = z.object({
     z.object({
       uuid: uuidv4,
       bookUuid: uuidv4,
-      type: z.enum(["book_align"]),
+      type: z.enum(JOB_TYPES).exclude(["book_update_files"]),
       status: z.enum(JOB_STATUSES),
-      stage: z.nullish(
-        z.enum(["SPLIT_TRACKS", "TRANSCRIBE_CHAPTERS", "SYNC_CHAPTERS"]),
-      ),
+      stage: z.nullish(z.enum(STAGES)),
       progress: z.number(),
       position: z.number(),
       error: z.nullish(z.string()),

@@ -51,6 +51,7 @@ import {
 import { TooltipButton } from "@storyteller/web-ui/tooltip-button"
 
 import { GradePill } from "@/app/(v3)/v3/_/components/books/grade-pill"
+import { JobErrorMessage } from "@/app/(v3)/v3/_/components/processing/JobErrorMessage"
 import { StaticProgressBar } from "@/app/(v3)/v3/_/components/processing/ProgressVisualization"
 import {
   jobToView,
@@ -583,7 +584,13 @@ function JobItem({
   const formatDuration = useFormatDuration()
   const view = jobToView(job)
   const pct = Math.round(overallProgress(view) * 100)
-  const stageLabel = view.stage ? stageLabels[view.stage] : null
+  const stageLabel = view.stage
+    ? stageLabels[view.stage]
+    : job.type === "book_transcode"
+      ? t("jobTypes.bookTranscode")
+      : job.type === "book_update_files"
+        ? t("jobTypes.bookUpdateFiles")
+        : null
   const isActive = job.status === "RUNNING" || job.status === "PAUSED"
   const estimatedRemaining = useEstimatedRemaining(job)
 
@@ -624,15 +631,11 @@ function JobItem({
       </time>
     ) : null
 
-  const configSummary = (
-    job.config?.aligner === "ctc"
-      ? [job.config.ctcEngine, job.config.ctcModel, job.config.language]
-      : [
-          job.config?.transcriptionEngine,
-          job.config?.whisperModel,
-          job.config?.language,
-        ]
-  )
+  const configSummary = [
+    job.config?.ctcEngine,
+    job.config?.ctcModel,
+    job.config?.language,
+  ]
     .filter(Boolean)
     .join(" · ")
 
@@ -647,7 +650,9 @@ function JobItem({
         })
       : null,
     configSummary || null,
-    job.error ?? null,
+    job.error ? (
+      <JobErrorMessage key="error" error={job.error} bookUuid={job.bookUuid} />
+    ) : null,
   ].filter((part) => part != null)
 
   return (

@@ -1,6 +1,6 @@
-# BASE_TAG should match the GPU variant: main (cpu), cuda-11, cuda-12, cuda-13, vulkan, sycl
+# BASE_TAG should match the GPU variant: main (cpu), cuda-11, cuda-12, cuda-13, vulkan
 ARG BASE_TAG=main
-# WHISPER_VARIANT is the whisper.cpp build to pre-install (e.g., linux-x64-cuda-12.9.0)
+# WHISPER_VARIANT selects the default speech device (e.g., linux-x64-cuda-12.9.0)
 # declared at top level so it's available in all stages
 ARG WHISPER_VARIANT=""
 # TARGETARCH is declared globally so it can be used in a FROM line
@@ -14,9 +14,6 @@ COPY .yarn/patches ./.yarn/patches
 
 COPY applications/web/package.json ./applications/web/package.json
 COPY libraries/align/package.json ./libraries/align/package.json
-COPY libraries/align/binding.gyp ./libraries/align/binding.gyp
-COPY libraries/align/prebuilds/linux-x64 ./libraries/align/prebuilds/linux-x64
-COPY libraries/align/prebuilds/linux-arm64 ./libraries/align/prebuilds/linux-arm64
 COPY libraries/crengine-xpointer/package.json ./libraries/crengine-xpointer/package.json
 COPY libraries/epubcfi/package.json ./libraries/epubcfi/package.json
 COPY libraries/fs/package.json ./libraries/fs/package.json
@@ -69,26 +66,6 @@ ENV CI_COMMIT_TAG=${CI_COMMIT_TAG}
 
 RUN yarn workspaces foreach -Rpt --from @storyteller/web run build
 
-# Pre-install whisper.cpp binary and default model in builder stage
-ARG TARGETARCH
-ARG WHISPER_VARIANT
-RUN if [ -z "$WHISPER_VARIANT" ]; then \
-      case "$TARGETARCH" in \
-        amd64) WHISPER_VARIANT="linux-x64-cpu" ;; \
-        arm64) WHISPER_VARIANT="linux-arm64-cpu" ;; \
-        *) echo "Unsupported architecture: $TARGETARCH" && exit 1 ;; \
-      esac; \
-    fi && \
-    node ./libraries/ghost-story/dist/cli/bin.js \
-      install binary "$WHISPER_VARIANT" && \
-    node ./libraries/ghost-story/dist/cli/bin.js \
-      install model tiny.en && \
-    if [ "$WHISPER_VARIANT" = "linux-x64-cpu" ]; then \
-      echo "Also installing legacy CPU variant for older hardware..." && \
-      node ./libraries/ghost-story/dist/cli/bin.js \
-        install binary linux-x64-cpu-legacy; \
-    fi
-
 # The whisper variant defaults per architecture, and ENV cannot branch, so the
 # runner picks an arch-specific base that carries the right default.
 ARG BASE_TAG=main
@@ -120,8 +97,7 @@ RUN  (userdel -r ubuntu || true) \
     && useradd -u 1000 -g storyteller -m storyteller \
     && (usermod -aG render,video storyteller 2>/dev/null || true)
 
-# note: versions lower than 26.12.1 are UNSAFE
-COPY --from=platformatic/node-caged:26.12.1-slim /usr/local/bin/node /usr/bin/node
+RUN test "$(node --version)" = "v26.15.1"
 
 COPY --from=ghcr.io/readium/readium:0.9.1 /opt/readium /opt/readium
 RUN ln -sf /opt/readium /usr/local/bin/readium
@@ -144,14 +120,8 @@ COPY --from=builder /app/scripts/ ./.next/standalone/applications/web/scripts/
 COPY --from=builder /app/applications/web/work-dist ./.next/standalone/applications/web/work-dist
 COPY --from=builder /app/applications/web/file-write-dist ./.next/standalone/applications/web/file-write-dist
 
-COPY --from=builder /app/libraries/align/prebuilds/linux-x64 ./.next/standalone/applications/web/work-dist/@storyteller/align/prebuilds/linux-x64
-COPY --from=builder /app/libraries/align/prebuilds/linux-arm64 ./.next/standalone/applications/web/work-dist/@storyteller/align/prebuilds/linux-arm64
-
 # Echogarden tries to naively resolve its own wasm builds
 COPY --from=builder /app/node_modules/@echogarden/icu-segmentation-wasm/wasm/*.wasm ./.next/standalone/applications/web/work-dist/
-
-# Copy pre-installed whisper binaries and models from builder
-COPY --from=builder --chown=storyteller:storyteller /root/.local/share/ghost-story /home/storyteller/.local/share/ghost-story
 
 EXPOSE 8001
 
@@ -166,9 +136,9 @@ ENV READIUM_PORT=9000
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
 
-ENV ERROR_ALIGN_NATIVE_BINDING=/app/.next/standalone/applications/web/work-dist/@storyteller/align/
 ENV STORYTELLER_WORKER=worker.mjs
 ENV STORYTELLER_FILE_WRITE_WORKER=fileWriteWorker.mjs
+ENV XDG_DATA_HOME=/data
 
 WORKDIR /app/.next/standalone/applications/web
 

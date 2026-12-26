@@ -18,6 +18,7 @@ import { useReportPanel } from "@v3/_/hooks/use-report-panel"
 import { cn } from "@v3/_/lib/utils"
 
 import { GRADE_TILE } from "@/app/(v3)/v3/_/components/books/grade-pill"
+import { JobErrorMessage } from "@/app/(v3)/v3/_/components/processing/JobErrorMessage"
 import { useStageLabels } from "@/app/(v3)/v3/_/components/processing/useStageLabels"
 import {
   useFormatDate,
@@ -33,7 +34,7 @@ import {
   useGetBookAlignmentReportQuery,
   useGetJobsQuery,
 } from "@/store/api"
-import { type StageName } from "@/work/jobStats"
+import { STAGES } from "@/work/stages"
 
 import { CollapsibleSection } from "./sections/CollapsibleSection"
 import { DetailRow } from "./sections/DetailsSection"
@@ -42,12 +43,6 @@ import {
   type ProcessingPosition,
   useProcessingRun,
 } from "./useProcessingRun"
-
-const STAGE_ORDER: StageName[] = [
-  "SPLIT_TRACKS",
-  "TRANSCRIBE_CHAPTERS",
-  "SYNC_CHAPTERS",
-]
 
 export function ProcessingDropdown({
   positions,
@@ -111,30 +106,48 @@ export function ProcessingSection({ book }: { book: BookWithRelations }) {
   const formatDuration = useFormatDuration()
 
   const { data: latestFinishedJob } = useGetJobsQuery(
-    { type: "finished", bookUuid: book.uuid, limit: 1 },
+    {
+      statuses: ["DONE"],
+      jobType: "book_align",
+      bookUuid: book.uuid,
+      sort: "finishedAt",
+      order: "desc",
+      limit: 1,
+    },
     { skip: readaloudStatus !== "ALIGNED" },
   )
 
   const { data: activeJobs } = useGetJobsQuery(
-    { type: "active", bookUuid: book.uuid, limit: 1 },
+    {
+      type: "active",
+      jobType: "book_align",
+      bookUuid: book.uuid,
+      limit: 1,
+    },
     { skip: readaloudStatus !== "PROCESSING" },
   )
 
-  const activeJob = activeJobs?.[0]
+  const { data: latestFailedJobs } = useGetJobsQuery(
+    {
+      statuses: ["ERROR"],
+      jobType: "book_align",
+      bookUuid: book.uuid,
+      sort: "finishedAt",
+      order: "desc",
+      limit: 1,
+    },
+    { skip: readaloudStatus !== "ERROR" },
+  )
 
-  const activeEngine =
-    activeJob?.config?.aligner === "ctc"
-      ? activeJob.config.ctcEngine
-      : activeJob?.config?.transcriptionEngine
+  const activeJob = activeJobs?.[0]
+  const latestFailedJob = latestFailedJobs?.[0]
+
+  const activeEngine = activeJob?.config?.ctcEngine
 
   const { data: estimateData } = useGetAlignmentEstimateQuery(
     {
       bookUuid: book.uuid,
       engine: activeEngine ?? "",
-      whisperModel:
-        activeJob?.config?.aligner === "ctc"
-          ? null
-          : (activeJob?.config?.whisperModel ?? null),
       restart: activeJob?.restart || false,
     },
     { skip: readaloudStatus !== "PROCESSING" || !activeEngine },
@@ -143,11 +156,11 @@ export function ProcessingSection({ book }: { book: BookWithRelations }) {
   const remainingSeconds = (() => {
     if (!estimateData || estimateData.estimateSeconds == null) return null
     const currentStage = book.readaloud?.currentStage
-    const currentIndex = currentStage ? STAGE_ORDER.indexOf(currentStage) : -1
+    const currentIndex = currentStage ? STAGES.indexOf(currentStage) : -1
     if (currentIndex === -1) return estimateData.estimateSeconds
 
     let total = 0
-    for (const [i, stage] of STAGE_ORDER.entries()) {
+    for (const [i, stage] of STAGES.entries()) {
       const seconds = estimateData.stageSeconds[stage]
       if (seconds == null || i < currentIndex) continue
       total +=
@@ -258,12 +271,22 @@ export function ProcessingSection({ book }: { book: BookWithRelations }) {
       )}
 
       {(readaloudStatus === "ERROR" || readaloudStatus === "STOPPED") && (
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm">
-            <icon.AlertTriangle className="text-destructive h-4 w-4" />
-            <span>
-              {readaloudStatus === "ERROR" ? t("error") : t("stopped")}
-            </span>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-1 text-sm">
+            <div className="flex items-center gap-2">
+              <icon.AlertTriangle className="text-destructive h-4 w-4" />
+              <span>
+                {readaloudStatus === "ERROR" ? t("error") : t("stopped")}
+              </span>
+            </div>
+            {readaloudStatus === "ERROR" && latestFailedJob?.error && (
+              <span className="text-muted-foreground">
+                <JobErrorMessage
+                  error={latestFailedJob.error}
+                  bookUuid={book.uuid}
+                />
+              </span>
+            )}
           </div>
           {canProcess && (
             <ProcessingDropdown

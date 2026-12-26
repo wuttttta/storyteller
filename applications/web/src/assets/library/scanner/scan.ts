@@ -3,11 +3,13 @@ import { type BookWithRelations, getBooks } from "@/database/books"
 import { getWatchRules } from "@/database/importRules"
 import { getSetting } from "@/database/settings"
 import {
+  type AudioImportStrategy,
   type Epub2ImportStrategy,
   type ImportMode,
 } from "@/database/settingsTypes"
 import { logger } from "@/logging"
 import { type UUID } from "@/uuid"
+import { alignIfReady } from "@/work/autoAlign"
 
 import {
   type PipelineCtx,
@@ -34,6 +36,7 @@ export type ScanRequest =
         collections?: UUID[]
         importMode?: ImportMode
         epub2ImportStrategy?: Epub2ImportStrategy
+        audioImportStrategy?: AudioImportStrategy
       }[]
       includeOrphanedBooks?: boolean
     }
@@ -53,6 +56,7 @@ function defaultConcurrency(source: ScanSource): number {
     case "watcher":
     case "upload":
     case "readaloud-creation":
+    case "transcode":
       return 1
     case "manual":
     case "scheduled":
@@ -146,6 +150,7 @@ async function materializeCandidates(
           collections: request.collections,
           importMode: ctx.options.importMode,
           epub2ImportStrategy: ctx.options.epub2ImportStrategy,
+          audioImportStrategy: ctx.options.audioImportStrategy,
         },
         ctx,
       )
@@ -182,6 +187,7 @@ async function materializeCandidates(
           importRoot: canonicalRoot,
           importMode: root.importMode,
           epub2ImportStrategy: root.epub2ImportStrategy,
+          audioImportStrategy: root.audioImportStrategy,
         },
         ctx,
       )
@@ -213,6 +219,30 @@ async function resolveDefaultImportMode(opts: {
 }): Promise<ImportMode> {
   if (opts.options?.importMode) return opts.options.importMode
   return await getSetting("importMode")
+}
+
+type AutoAlignCandidates = {
+  candidateBookUuids: Set<UUID>
+  readaloudBookUuids: Set<UUID>
+}
+
+async function queueAutoAlignments(
+  { candidateBookUuids, readaloudBookUuids }: AutoAlignCandidates,
+  ctx: ScanCtx,
+) {
+  for (const bookUuid of candidateBookUuids) {
+    if (ctx.signal.aborted) return
+    if (readaloudBookUuids.has(bookUuid)) continue
+    try {
+      await alignIfReady(bookUuid)
+    } catch (err) {
+      ctx.report.warn({
+        step: "auto-align",
+        msg: `Failed to queue alignment for book ${bookUuid}`,
+        err,
+      })
+    }
+  }
 }
 
 export async function scan(opts: {
@@ -280,9 +310,21 @@ export async function scan(opts: {
       report.setInputsTotal(candidates.length)
 
       const scannedBookUuids = new Set<UUID>()
+      const autoAlign: AutoAlignCandidates = {
+        candidateBookUuids: new Set(),
+        readaloudBookUuids: new Set(),
+      }
       const concurrency =
         baseOptions.concurrency ?? defaultConcurrency(opts.source)
-      await runWorkers(candidates, ctx, concurrency, scannedBookUuids)
+      await runWorkers(
+        candidates,
+        ctx,
+        concurrency,
+        scannedBookUuids,
+        autoAlign,
+      )
+
+      await queueAutoAlignments(autoAlign, ctx)
 
       return { scannedBookUuids, processedCandidates: candidates.length }
     },
@@ -310,6 +352,7 @@ export async function scanLibrary(opts: {
     collections: rule.collections.map((c) => c.uuid),
     importMode: rule.importMode ?? undefined,
     epub2ImportStrategy: rule.epub2ImportStrategy ?? undefined,
+    audioImportStrategy: rule.audioImportStrategy ?? undefined,
   }))
 
   return scan({
@@ -339,6 +382,7 @@ async function runWorkers(
   ctx: ScanCtx,
   concurrency: number,
   scannedBookUuids: Set<UUID>,
+  autoAlign: AutoAlignCandidates,
 ) {
   const total = candidates.length
   if (total === 0) {
@@ -395,6 +439,11 @@ async function runWorkers(
           : await scanEbook(ingested, pipelineCtx)
       if (book) {
         scannedBookUuids.add(book.uuid)
+        if (ingested.format === "readaloud") {
+          autoAlign.readaloudBookUuids.add(book.uuid)
+        } else if (!ingested.hadBothFormats) {
+          autoAlign.candidateBookUuids.add(book.uuid)
+        }
       }
       reportDelta(`${candidate.format} ${candidate.filepath}`, memBefore)
       return book

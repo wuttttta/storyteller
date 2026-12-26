@@ -1,0 +1,8 @@
+releases:
+  "@storyteller/alignment-reviewer": patch
+  "@storyteller/intl": patch
+
+declined:
+  - "@storyteller/tauri"
+  - "@storyteller/web"
+  - "@storyteller/web-ui"

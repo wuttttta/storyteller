@@ -107,7 +107,7 @@
   variables:
     SWIFT_VERSION: "6.3.3"
     ZLIB_VERSION: "1.3.1"
-    NODE_VERSION: "26.12.1"
+    NODE_VERSION: "26.15.1"
   cache:
     key:
       files:
@@ -349,9 +349,9 @@ build-nodekit-win32-arm64-msvc:
 
 # --- publish ---
 
-# see ./publish-packages.yml in the okmain section, which this is based on
+# see ./publish-packages/okmain.yml in the okmain section, which this is based on
 publish-nodekit:
-  image: node:26.12.1
+  image: node:26.15.1
   stage: publish
   extends: [.nodekit-tag-rules, .yarn_cache]
   needs:
