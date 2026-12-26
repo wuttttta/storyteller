@@ -42,6 +42,7 @@ export interface Job {
   audioSeconds?: number
   resultSize?: number
   queuePosition?: number
+  finishedAt?: string
 }
 
 export interface ServerConfig {
@@ -128,6 +129,38 @@ async function fetchJson<T>(
 
 export function createJob(config: ServerConfig, title: string) {
   return fetchJson<Job>(config, "/jobs", { method: "POST", body: { title } })
+}
+
+export async function listJobs(config: ServerConfig) {
+  const { jobs } = await fetchJson<{ jobs: Job[] }>(config, "/jobs")
+  return jobs
+}
+
+// Read-alongs downloaded on this phone, to mark them in "My read-alongs".
+const DOWNLOADED_KEY = "readalong.downloaded"
+
+export async function loadDownloaded(): Promise<string[]> {
+  try {
+    return JSON.parse((await SecureStore.getItemAsync(DOWNLOADED_KEY)) ?? "[]") as string[]
+  } catch {
+    return []
+  }
+}
+
+export async function rememberDownloaded(id: string) {
+  const ids = await loadDownloaded()
+  if (!ids.includes(id)) {
+    await SecureStore.setItemAsync(DOWNLOADED_KEY, JSON.stringify([...ids, id]))
+  }
+}
+
+/** A readable title from the file name the job was created with. */
+export function displayTitle(job: Job) {
+  return (job.title ?? "Untitled")
+    .replace(/_/g, " ")
+    .replace(/\s+z[ -]?library.*$/i, "")
+    .replace(/[\s,]+$/, "")
+    .trim()
 }
 
 export function getJob(config: ServerConfig, id: string) {
@@ -352,6 +385,7 @@ export async function importFinishedReadalong(
     const state = await readBackgroundState()
     if (state?.phase !== "done" || !state.resultUri) return false
     const info = await FileSystem.getInfoAsync(state.resultUri)
+    await rememberDownloaded(state.jobId)
     await clearBackgroundState()
     await setActiveJob(null)
     if (!info.exists) return false

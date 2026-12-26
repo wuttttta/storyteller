@@ -105,6 +105,15 @@ export default function ModalLayout() {
         }}
       />
       <Stack.Screen
+        name="readalong-library"
+        options={{
+          headerShown: true,
+          headerShadowVisible: false,
+          title: "My read-alongs",
+          ...javaScriptBackButton(),
+        }}
+      />
+      <Stack.Screen
         name="stats"
         options={{
           headerShown: true,

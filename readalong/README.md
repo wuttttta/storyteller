@@ -16,7 +16,7 @@ the home screen).
 |---|---|
 | tools | `/opt/readalong/bin/{stalign,ffmpeg,ffprobe}`, `/opt/readalong/lib/libatomic.so.1` (from the Debian `libatomic1` .deb, not installed system-wide) |
 | code | `/opt/readalong/server/server.mjs` |
-| data | `/var/lib/readalong/jobs/<id>/` (inputs deleted after success; results kept 7 days or until the app downloads them), model cache in `/var/lib/readalong/home` |
+| data | `/var/lib/readalong/jobs/<id>/` (inputs deleted after success; finished read-alongs kept as the library the app downloads from, until deleted from the app; failed jobs expire after 7 days), model cache in `/var/lib/readalong/home` |
 | token | `/etc/readalong/token` (paste it into the app once) |
 | service | `readalong.service`, user `readalong`, `127.0.0.1:4200`, MemoryMax 1100M, no swap, OOMPolicy=continue, lowest CPU/IO priority |
 

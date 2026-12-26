@@ -172,7 +172,7 @@ jobs:
         run: |
           yarn tsc --version
           yarn tsc -p tsconfig.readalong.json --pretty false > "$RUNNER_TEMP/tsc.txt" 2>&1 || true
-          if grep -E '^(readalong/|app/\(root\)/(readalong|book-search)\.tsx|store/listeners/playbackCheckpointListener\.ts|components/toolbarItems/SearchItem\.tsx|store/listeners/lastPosition\.ts|components/toolbarItems/navigation/LastPositionItem\.tsx|store/listeners/readingStats\.ts|app/\(root\)/stats\.tsx|components/LibraryView\.tsx|app/\(root\)/index\.tsx)' "$RUNNER_TEMP/tsc.txt"; then
+          if grep -E '^(readalong/|app/\(root\)/(readalong|readalong-library|book-search)\.tsx|store/listeners/playbackCheckpointListener\.ts|components/toolbarItems/SearchItem\.tsx|store/listeners/lastPosition\.ts|components/toolbarItems/navigation/LastPositionItem\.tsx|store/listeners/readingStats\.ts|app/\(root\)/stats\.tsx|components/LibraryView\.tsx|app/\(root\)/index\.tsx)' "$RUNNER_TEMP/tsc.txt"; then
             echo "::error title=Type errors::The read-along screen has type errors (listed above)."
             exit 1
           fi

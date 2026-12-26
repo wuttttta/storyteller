@@ -122,6 +122,11 @@ export default function Home() {
               onPress: () => router.push("/stats"),
             },
             {
+              id: "readalong-library",
+              title: "My read-alongs",
+              onPress: () => router.push("/readalong-library"),
+            },
+            {
               id: "create-readalong",
               title: "Create read-along",
               onPress: () => router.push("/readalong"),

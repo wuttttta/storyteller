@@ -103,8 +103,9 @@ async function cleanup() {
   for (const job of [...jobs.values()]) {
     const age = now - Date.parse(job.updatedAt || job.createdAt)
     if (job.state === "uploading" && age > STALE_UPLOAD_MS) await deleteJob(job.id)
-    else if ((job.state === "done" || job.state === "failed") && age > KEEP_MS)
-      await deleteJob(job.id)
+    // Finished read-alongs are kept: the server is also the library the app
+    // downloads them from again (DELETE removes one). Failed jobs expire.
+    else if (job.state === "failed" && age > KEEP_MS) await deleteJob(job.id)
   }
   // directories without a job.json (crashed during creation)
   for (const id of await fs.readdir(JOBS_DIR).catch(() => [])) {

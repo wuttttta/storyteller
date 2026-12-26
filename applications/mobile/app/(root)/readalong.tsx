@@ -36,6 +36,7 @@ import {
   loadActiveJob,
   loadConfig,
   readBackgroundState,
+  rememberDownloaded,
   saveConfig,
   setActiveJob,
   startBackgroundJob,
@@ -126,8 +127,8 @@ export default function ReadalongPage() {
       const uri = await downloadResult(cfg, job.id, (progress) => {
         if (alive.current) setStatus({ kind: "downloading", progress })
       })
-      await deleteJob(cfg, job.id)
       await setActiveJob(null)
+      await rememberDownloaded(job.id)
       dispatch(bookImported({ url: uri, from: "home" }))
       router.replace("/")
     },
@@ -405,6 +406,14 @@ export default function ReadalongPage() {
               onPress={() => void onCreate()}
             >
               <Text>Create read-along</Text>
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="flex"
+              onPress={() => router.push("/readalong-library")}
+            >
+              <Text>My read-alongs on the server</Text>
             </Button>
 
             <Button

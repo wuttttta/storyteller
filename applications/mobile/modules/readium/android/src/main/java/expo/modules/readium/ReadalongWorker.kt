@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
  * The app creates the job on the server and writes the job spec to
  * `files/readalong-job.json`; this worker then uploads the files, starts the
  * job, waits for the server, downloads the result to
- * `cache/readalong-<id>.epub` and deletes the job on the server. It runs as a
+ * `cache/readalong-<id>.epub`, where it stays in the server's library. It runs as a
  * foreground service (a notification with progress), survives the app being
  * closed, and resumes where it was if Android stops it: the server keeps the
  * job, a re-sent file replaces the old copy, and `files/readalong-state.json`
@@ -110,11 +110,8 @@ class ReadalongWorker(context: Context, params: WorkerParameters) :
                 job = getJob()
             }
             val result = download(state)
-            try {
-                request("DELETE", "/jobs/$jobId")
-            } catch (_: Exception) {
-                // the server deletes old jobs on its own
-            }
+            // The finished read-along stays on the server: it is the library
+            // the app can download it from again ("My read-alongs").
             state.put("phase", "done").put("resultUri", "file://${result.absolutePath}")
                 .put("progress", 1.0).remove("error")
             writeState(state)
