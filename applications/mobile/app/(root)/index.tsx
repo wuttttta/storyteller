@@ -85,6 +85,12 @@ export default function Home() {
     }
   }, [isFocused, liveBooks])
 
+  // Back on the home screen (e.g. after connecting the read-along server or
+  // creating a read-along): check the server again.
+  useEffect(() => {
+    if (isFocused) void serverSync()
+  }, [isFocused, serverSync])
+
   const scrollViewRef = useRef<ScrollViewInstance>(null)
 
   return (
@@ -214,17 +220,26 @@ export default function Home() {
           serverToken={server.config?.token}
           onServerDownload={onServerDownload}
         />
-        {books.length === 0 && server.books.length === 0 && (
-          <View className="bg-border mr-5 gap-4 rounded p-4">
-            <Text>You don’t have any books available, yet!</Text>
+        {/* Fork: without a read-along server connected, say how to connect
+            it (its books then appear here); upstream pointed to a full
+            Storyteller server, which this fork's users don't run. */}
+        {!server.config && (
+          <View className="bg-border mr-5 gap-3 rounded p-4">
             <Text>
-              You can{" "}
-              <Link href="/server">
-                <Text className="text-link">
-                  connect to a Storyteller instance
-                </Text>
-              </Link>{" "}
-              to download some.
+              {books.length === 0
+                ? "No books yet. Connect your read-along server to see your read-alongs here, or import an EPUB from the menu."
+                : "Connect your read-along server to see your read-alongs from it here."}
+            </Text>
+            <Button size="flex" onPress={() => router.push("/readalong")}>
+              <Text>Connect read-along server</Text>
+            </Button>
+          </View>
+        )}
+        {server.config && books.length === 0 && server.books.length === 0 && (
+          <View className="bg-border mr-5 gap-3 rounded p-4">
+            <Text>
+              No books yet, and none on your read-along server. Create one
+              from the menu (Create read-along), or import an EPUB.
             </Text>
           </View>
         )}
