@@ -79,6 +79,7 @@ jobs:
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git remote add upstream "$UPSTREAM_REPO"
             git fetch --no-tags upstream main
+            before=$(git rev-parse HEAD)
             if ! git merge --no-edit -m "Merge upstream/main" upstream/main; then
               conflicts=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
               git merge --abort || true
@@ -89,9 +90,13 @@ jobs:
               fi
               exit 1
             fi
-            # --no-verify skips git-lfs's pre-push hook: it would try to upload
-            # the LFS objects of upstream's new commits, which were never
-            # downloaded (GIT_LFS_SKIP_SMUDGE) and are not needed here.
+            # GitHub refuses pushes that reference LFS objects it lacks (GH008):
+            # copy upstream's new ones over first. --no-verify then skips
+            # git-lfs's own pre-push hook, which would look for local copies
+            # of every LFS file (they are never downloaded here).
+            if [ "$(git rev-parse HEAD)" != "$before" ]; then
+              bash .github/scripts/copy-lfs-objects.sh "$UPSTREAM_REPO/info/lfs/objects/batch" "$before..HEAD"
+            fi
             git push --no-verify origin HEAD:main
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
