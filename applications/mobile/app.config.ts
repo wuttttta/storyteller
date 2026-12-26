@@ -19,6 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: [
       "expo-background-task",
+      "@kesha-antonov/react-native-background-downloader",
       "expo-status-bar",
       [
         "expo-camera",
@@ -202,6 +203,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       permissions: [
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.POST_NOTIFICATIONS",
       ],
       // This doesn't work yet
       predictiveBackGestureEnabled: false,
