@@ -9,6 +9,7 @@ import {
 } from "@v3/_/components/preferences-form/tabs"
 import { withPageAuth } from "@v3/_/server/page-auth-wrapper"
 
+import { customProviderId } from "@/auth/auth"
 import { getApiTokens } from "@/database/apiTokens"
 import {
   getConfigLockedKeys,
@@ -18,7 +19,7 @@ import {
 import { formUserPreferences } from "@/database/userPreferencesTypes"
 import { getUserSettings } from "@/database/userSettings"
 import { getAccounts } from "@/database/users"
-import { env } from "@/env"
+import { isDemoReadOnly } from "@/demoMode"
 
 export const metadata: Metadata = { title: null }
 
@@ -64,7 +65,7 @@ function generateSectionKeywords(
 
 export default withPageAuth<{ params: Promise<Record<string, unknown>> }>([])(
   async (_props, user) => {
-    if (env.STORYTELLER_DEMO_MODE && !user.permissions.userCreate) {
+    if (isDemoReadOnly(user)) {
       forbidden()
     }
 
@@ -107,7 +108,7 @@ export default withPageAuth<{ params: Promise<Record<string, unknown>> }>([])(
         providers={oauthProviders.map((provider) =>
           provider.kind === "built-in"
             ? { id: provider.id, name: provider.id }
-            : { id: provider.name, name: provider.name },
+            : { id: customProviderId(provider.name), name: provider.name },
         )}
         disablePasswordLogin={settings.disablePasswordLogin}
         preferenceDefaults={prefDefaults}
